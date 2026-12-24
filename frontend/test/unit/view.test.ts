@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ChannelInfo, HassEntity, Role } from "../../src/hass.ts";
-import { boostBlocked, boostMissing, healthOf, readChannel, statusOf, type ChannelView, type StatusContext } from "../../src/view.ts";
+import { afterOverride, boostBlocked, boostMissing, healthOf, readChannel, statusOf, type ChannelView, type StatusContext } from "../../src/view.ts";
 
 const ROLES: readonly Role[] = [
   "mode_control", "target", "boost", "boost_minutes_left", "reporting", "next_schedule_change",
@@ -80,13 +80,15 @@ describe("statusOf", () => {
     assert.equal(text(view), "Off by schedule · next 12:00");
   });
 
-  it("gives a boost's end from the minutes left and what follows it", () => {
+  it("gives a boost's end from the minutes left, and doesn't guess what follows it from Mode", () => {
+    // Mode reads heat during a boost that started from auto (node 8.2.1, 2026-12-24).
     const view = readChannel(channel("heating"), states("heating", {
-      mode_control: "auto", target: "22", boost: "on", boost_minutes_left: "45",
+      mode_control: "heat", target: "22", boost: "on", boost_minutes_left: "45",
     }));
     const status = statusOf(view, ctx);
-    assert.equal(status.lead + status.rest, "Boost 22 °C until 10:45 · then schedule");
+    assert.equal(status.lead + status.rest, "Boost 22 °C until 10:45");
     assert.equal(status.endable, "boost");
+    assert.equal(afterOverride(view), null);
   });
 
   it("prefers the node's override sensor, so a hold isn't called a boost", () => {
@@ -96,6 +98,7 @@ describe("statusOf", () => {
     const status = statusOf(view, ctx);
     assert.equal(status.lead + status.rest, "Hold 18 °C until 11:30 · then schedule");
     assert.equal(status.endable, "hold");
+    assert.equal(afterOverride(view), "auto", "a hold hands back to the schedule, whatever Mode reads");
   });
 
   it("takes a boost's target and end from the Override sensor when the node publishes one", () => {
@@ -103,7 +106,7 @@ describe("statusOf", () => {
       mode_control: "auto", boost: "on", override: ["boost", { target_c: 22.5, ends_at: "2026-12-24T11:30:00Z" }],
     }));
     const status = statusOf(view, ctx);
-    assert.equal(status.lead + status.rest, "Boost 22.5 °C until 11:30 · then schedule");
+    assert.equal(status.lead + status.rest, "Boost 22.5 °C until 11:30");
     assert.equal(status.endable, "boost");
   });
 

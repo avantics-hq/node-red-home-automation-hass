@@ -10,7 +10,7 @@ import { svgIcon } from "./icons.ts";
 import { RequestWatch, newRequestId, type Failure } from "./request.ts";
 import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
-import { boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
+import { afterOverride, boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
 
 /** The node answers every request within 90 s: up to 3 sends, 30 s each (node 8.2.1). A little more, for the answer to reach the card. */
 const ANSWER_MS = 95_000;
@@ -682,14 +682,16 @@ export class NrhaChannelCard extends HTMLElement {
 
   private renderControls(view: ChannelView): void {
     const under = overriding(view);
+    // During a hold or boost, outline the mode it hands back to, never Mode's reading (heat during either).
+    const shown = under ? afterOverride(view) : view.mode;
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>(".mode")) {
       const mode = button.dataset["mode"];
-      const selected = view.mode === mode;
+      const selected = shown === mode;
       button.setAttribute("aria-checked", String(selected && !under));
       button.classList.toggle("underlying", selected && under);
       button.classList.toggle("pending", this.#pending?.key === `mode-${mode ?? ""}`);
       button.disabled = view.unavailable || this.#picker !== null;
-      button.tabIndex = selected || (view.mode === null && mode === "auto") ? 0 : -1;
+      button.tabIndex = selected || (shown === null && mode === "auto") ? 0 : -1;
       button.setAttribute("aria-description",
         view.unavailable ? "Unavailable: the channel isn't reporting" : this.#picker ? "Close the boost picker first" : "");
     }

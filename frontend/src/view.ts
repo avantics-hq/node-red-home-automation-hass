@@ -123,6 +123,16 @@ export function overriding(view: ChannelView): boolean {
   return view.boost || view.override?.kind === "hold" || view.override?.kind === "boost";
 }
 
+/**
+ * The mode a hold or boost hands back to, when the node says so. Mode reads heat
+ * during either (as the receiver's own app shows it), so it can't be the answer:
+ * a hold always returns to the schedule; a boost returns to the mode before it,
+ * which the node doesn't publish, so it's unknown.
+ */
+export function afterOverride(view: ChannelView): Mode | null {
+  return view.override?.kind === "hold" ? "auto" : null;
+}
+
 /** What the boost picker still needs, in words, or null when it is complete. */
 export function boostMissing(heating: boolean, temperatureC: number | null, minutes: number | null): string | null {
   const needTemperature = heating && temperatureC === null;
@@ -186,17 +196,15 @@ export function statusOf(view: ChannelView, ctx: StatusContext): Status {
   if (o && (o.kind === "hold" || o.kind === "boost")) {
     const target = o.targetC !== null ? ` ${degrees(o.targetC)}` : "";
     const until = o.end ? `until ${ctx.clock(o.end)}` : "until unknown";
-    return { lead: o.kind === "hold" ? "Hold" : "Boost", rest: `${target} ${until} · then schedule`, warn: false, endable: o.kind };
+    // What follows only when the node says so (afterOverride): a hold, the schedule; a boost, unknown.
+    return { lead: o.kind === "hold" ? "Hold" : "Boost", rest: `${target} ${until}${o.kind === "hold" ? " · then schedule" : ""}`, warn: false, endable: o.kind };
   }
   if (view.boost) {
     const target = view.heating && view.targetC !== null ? ` ${degrees(view.targetC)}` : "";
     const until = view.boostMinutesLeft !== null
       ? `until ${ctx.clock(new Date(ctx.now.getTime() + view.boostMinutesLeft * 60_000))}`
       : "end unknown";
-    const then = view.mode === "auto" ? "schedule"
-      : view.mode === "heat" ? (view.heating ? "heat" : "on")
-      : view.mode === "off" ? "off" : "the previous mode";
-    return { lead: "Boost", rest: `${target} ${until} · then ${then}`, warn: false, endable: "boost" };
+    return { lead: "Boost", rest: `${target} ${until}`, warn: false, endable: "boost" };
   }
   switch (view.mode) {
     case "auto":
