@@ -486,8 +486,8 @@ export class NrhaChannelCard extends HTMLElement {
       return;
     }
     const { whole, tenths } = splitTemperature(value);
-    // The tenths sit on the digits' baseline; °C hangs from their top.
-    big.innerHTML = `${whole}<span class="frac">.${tenths}</span><span class="deg">°C</span>`;
+    // The tenths sit on the digits' baseline; °C stands above them, level with the digits' top.
+    big.innerHTML = `${whole}<span class="tail"><span class="deg">°C</span><span class="frac">.${tenths}</span></span>`;
   }
 
   private renderAction(view: ChannelView, idleLabel: string): void {

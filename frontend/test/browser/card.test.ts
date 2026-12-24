@@ -167,6 +167,14 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
             return [...root.querySelectorAll(".mode")].map((m) => { const r = m.getBoundingClientRect(); return r.top === row.top && r.height === row.height; });
           });
           assert.deepEqual(slots, [true, true, true], `${name}: a mode doesn't fill its slot`);
+          // °C stands directly over the tenths, not beside them.
+          const unit = await page.evaluate(() => {
+            const big = document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector(".big")!;
+            const deg = big.querySelector(".deg")?.getBoundingClientRect();
+            const frac = big.querySelector(".frac")?.getBoundingClientRect();
+            return deg && frac ? { over: deg.left >= frac.left - 1 && deg.right <= frac.right + 1, above: deg.top < frac.top } : null;
+          });
+          if (unit) assert.deepEqual(unit, { over: true, above: true }, `${name}: °C isn't over the tenths`);
           problems.push(...(await emptyRegions(page)).map((r) => `${name}: empty ${r}`));
           problems.push(...(await smallTargets(page)).map((t) => `${name}: small ${t}`));
           await page.screenshot({ path: `${SHOTS}/${kind}-${width}-${name}.png` });

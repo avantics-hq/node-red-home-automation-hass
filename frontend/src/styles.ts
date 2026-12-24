@@ -68,8 +68,9 @@ export const STYLE = `${BASE_STYLE}
 .action{font-size:14px;font-weight:600;color:var(--nrha-muted);height:20px}
 .action.on{color:var(--nrha-heat)}.action.boost{color:var(--nrha-boost)}
 .big{font-size:68px;line-height:68px;height:68px;letter-spacing:-2px;font-variant-numeric:tabular-nums;font-weight:400}
-.big .frac{font-size:30px;letter-spacing:0}
-.big .deg{font-size:20px;line-height:20px;letter-spacing:0;vertical-align:top;margin:11px 0 0 3px;display:inline-block}
+.big .tail{display:inline-block;position:relative;letter-spacing:0;margin-left:2px}
+.big .frac{font-size:30px}
+.big .deg{position:absolute;right:0;top:5.5px;font-size:20px;line-height:20px;white-space:nowrap}
 .sub{font-size:13px;color:var(--nrha-muted);height:18px;margin-top:4px;font-variant-numeric:tabular-nums}
 .sub.ready{color:var(--nrha-schedule);font-weight:600}
 .steps{position:absolute;top:calc(50% + 83px);left:50%;transform:translateX(-50%);display:flex;gap:24px}
