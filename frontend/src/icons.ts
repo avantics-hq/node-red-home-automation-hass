@@ -6,6 +6,8 @@ export const ICONS = {
   water: "M12 2s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11Zm0 15a3 3 0 0 1-3-3h2a1 1 0 0 0 1 1v2Z",
   off: "M13 3h-2v9h2V3Zm4.8 2.2-1.4 1.4A7 7 0 1 1 7.6 6.6L6.2 5.2a9 9 0 1 0 11.6 0Z",
   boost: "M14 3c3-1 5-1 7 0 1 2 1 4 0 7-1 3-4 6-8 8l-7-7c2-4 5-7 8-8Zm2.5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5 12l-3 2v4l4-2 2 2-2 4h4l2-3-7-7Z",
+  week: "M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2ZM5 9v10h14V9H5Zm2 2h4v2H7v-2Zm6 0h4v2h-4v-2Zm-6 4h4v2H7v-2Zm6 0h4v2h-4v-2Z",
+  close: "m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z",
 } as const;
 
 export type IconName = keyof typeof ICONS;

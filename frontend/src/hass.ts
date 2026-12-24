@@ -13,6 +13,8 @@ export interface HomeAssistant {
   readonly states: Readonly<Record<string, HassEntity | undefined>>;
   readonly locale?: { readonly language: string };
   readonly language?: string;
+  /** Home Assistant's own time zone: the receiver's schedule is kept in local time. */
+  readonly config?: { readonly time_zone?: string };
   callWS<T>(message: { type: string } & Record<string, unknown>): Promise<T>;
   callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
 }
@@ -47,7 +49,9 @@ export type Role =
   | "override"
   | "cylinder_temperature"
   | "ready"
-  | "ready_at";
+  | "ready_at"
+  | "last_request"
+  | "schedule";
 
 export const WS_CHANNELS = "node_red_home_automation/channels";
 export const DOMAIN = "node_red_home_automation";

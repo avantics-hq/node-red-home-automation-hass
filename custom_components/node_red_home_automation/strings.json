@@ -27,7 +27,8 @@
       "fields": {
         "device_id": { "name": "Channel", "description": "The node channel's device." },
         "minutes": { "name": "Minutes", "description": "How long the boost lasts: 1 to 360 for heating, 60 to 360 for hot water." },
-        "temperature": { "name": "Temperature", "description": "Heating only: the boost target, in half degrees." }
+        "temperature": { "name": "Temperature", "description": "Heating only: the boost target, in half degrees." },
+        "request_id": { "name": "Request ID", "description": "Heating only: your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
       }
     },
     "end_boost": {

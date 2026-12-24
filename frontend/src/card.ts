@@ -7,10 +7,20 @@ import { CYLINDER_RANGE, TARGET_RANGE, VIEWBOX, arcPath, fractionOf, pointAt, st
 import { clockFormatter, formatAge, formatDuration, formatReading, splitTemperature } from "./format.ts";
 import { DOMAIN, WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "./hass.ts";
 import { svgIcon } from "./icons.ts";
+import { RequestWatch, newRequestId, type Answer, type Failure } from "./request.ts";
+import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
 import { boostBlocked, boostMissing, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
 
+/** How long a mode or target change may take to read back. */
 const PENDING_MS = 15_000;
+/** How long the node may take to answer a request by its id: it confirms a boost once the setpoint has held (about 20 s), with retries. */
+const ANSWER_MS = 90_000;
+const CONFIRMED: Answer = { failure: null };
+const NO_ANSWER: Failure = { lead: "Not confirmed", detail: "the node didn't answer; check the receiver" };
+const DAY_NAMES: Readonly<Record<Day, string>> = {
+  monday: "Monday", tuesday: "Tuesday", wednesday: "Wednesday", thursday: "Thursday", friday: "Friday", saturday: "Saturday", sunday: "Sunday",
+};
 const COMMIT_MS = 700;
 // This receiver boosts hot water for exactly an hour: it turned 30, 90 and 120 minutes into 60
 // (ansible-home #112), and the node refuses less. One choice, so the picker starts with it chosen.
@@ -28,7 +38,8 @@ export interface CardConfig {
 
 interface Pending {
   readonly key: string;
-  readonly settled: (view: ChannelView) => boolean;
+  /** The request's answer from the node's state, or null while it is still pending. */
+  readonly answer: (view: ChannelView) => Answer | null;
   readonly timer: number;
 }
 
@@ -58,8 +69,10 @@ export class NrhaChannelCard extends HTMLElement {
   #dragPointer: number | null = null;
   #dialDisabled = true;
   #pending: Pending | null = null;
-  #failure: string | null = null;
+  #failure: Failure | null = null;
   #picker: Picker | null = null;
+  /** The day the open schedule panel shows; null while it is closed. */
+  #scheduleDay: Day | null = null;
   #commitTimer: number | undefined;
   #clock: number | undefined;
 
@@ -140,29 +153,33 @@ export class NrhaChannelCard extends HTMLElement {
 
   private settlePending(): void {
     const view = this.view();
-    if (this.#pending && view && this.#pending.settled(view)) {
+    const answer = this.#pending && view ? this.#pending.answer(view) : null;
+    if (this.#pending && answer) {
       window.clearTimeout(this.#pending.timer);
       this.#pending = null;
+      this.#failure = answer.failure;
     }
   }
 
-  private async request(domain: string, service: string, data: Record<string, unknown>, key: string, settled: Pending["settled"]): Promise<void> {
+  private async request(
+    domain: string, service: string, data: Record<string, unknown>, key: string, answer: Pending["answer"], waitMs = PENDING_MS,
+  ): Promise<void> {
     const hass = this.#hassObj;
     if (!hass || this.#pending) return;
     this.#failure = null;
     const timer = window.setTimeout(() => {
       this.#pending = null;
-      this.#failure = "the node didn't confirm the change; check the receiver";
+      this.#failure = NO_ANSWER;
       this.render();
-    }, PENDING_MS);
-    this.#pending = { key, settled, timer };
+    }, waitMs);
+    this.#pending = { key, answer, timer };
     this.render();
     try {
       await hass.callService(domain, service, data);
     } catch (error) {
       window.clearTimeout(timer);
       this.dropPending(timer);
-      this.#failure = error instanceof Error ? error.message : String(error);
+      this.#failure = { lead: "Not confirmed", detail: error instanceof Error ? error.message : String(error) };
       this.render();
     }
   }
@@ -175,14 +192,14 @@ export class NrhaChannelCard extends HTMLElement {
   private setMode(mode: Mode): void {
     const id = this.#channel?.entities.mode_control;
     if (id === undefined) return;
-    void this.request("select", "select_option", { entity_id: id, option: mode }, `mode-${mode}`, (v) => v.mode === mode);
+    void this.request("select", "select_option", { entity_id: id, option: mode }, `mode-${mode}`, (v) => (v.mode === mode ? CONFIRMED : null));
   }
 
   private commitTarget(value: number): void {
     const id = this.#channel?.entities.target;
     this.#draftTarget = null;
     if (id === undefined) return;
-    void this.request("number", "set_value", { entity_id: id, value }, "target", (v) => v.targetC === value);
+    void this.request("number", "set_value", { entity_id: id, value }, "target", (v) => (v.targetC === value ? CONFIRMED : null));
   }
 
   private stepTarget(delta: number): void {
@@ -204,6 +221,7 @@ export class NrhaChannelCard extends HTMLElement {
 
   private openPicker(): void {
     this.#failure = null;
+    this.#scheduleDay = null;
     const offered = this.#channel ? BOOST_MINUTES[this.#channel.channel] : [];
     this.#picker = { temperatureC: null, minutes: offered.length === 1 ? (offered[0] ?? null) : null };
     this.render();
@@ -221,15 +239,45 @@ export class NrhaChannelCard extends HTMLElement {
     const picker = this.#picker;
     if (!config || !picker || picker.minutes === null || this.pickerMissing() !== null) return;
     const data: Record<string, unknown> = { device_id: config.device_id, minutes: picker.minutes };
-    if (this.#channel?.channel === "heating") data["temperature"] = picker.temperatureC;
     this.#picker = null;
-    void this.request(DOMAIN, "boost", data, "boost", (v) => v.boost);
+    if (this.#channel?.channel === "heating") {
+      // The node answers a heating boost by this id once the receiver has kept its setpoint.
+      const watch = new RequestWatch(newRequestId());
+      data["temperature"] = picker.temperatureC;
+      data["request_id"] = watch.requestId;
+      void this.request(DOMAIN, "boost", data, "boost", (v) => watch.answer(v.lastRequest), ANSWER_MS);
+    } else {
+      // The node takes a hot water boost as bare minutes, with no id to answer by (node 8.2).
+      void this.request(DOMAIN, "boost", data, "boost", (v) => (v.boost ? CONFIRMED : null));
+    }
     this.el(".act").focus();
   }
 
   private endBoost(): void {
     const config = this.#config;
-    if (config) void this.request(DOMAIN, "end_boost", { device_id: config.device_id }, "boost", (v) => !v.boost);
+    if (config) void this.request(DOMAIN, "end_boost", { device_id: config.device_id }, "boost", (v) => (v.boost ? null : CONFIRMED));
+  }
+
+  // ---------- schedule panel ----------
+
+  private today(): Day {
+    return localNow(new Date(), this.#hassObj?.config?.time_zone).day;
+  }
+
+  private toggleSchedule(): void {
+    if (this.#scheduleDay !== null) {
+      this.closeSchedule();
+      return;
+    }
+    this.#scheduleDay = this.today();
+    this.render();
+    this.#root.querySelector<HTMLElement>(".day[aria-pressed=true]")?.focus();
+  }
+
+  private closeSchedule(): void {
+    this.#scheduleDay = null;
+    this.render();
+    this.el(".sched").focus();
   }
 
   // ---------- DOM ----------
@@ -247,9 +295,13 @@ export class NrhaChannelCard extends HTMLElement {
     const heating = channel.channel === "heating";
     const labels = heating ? ["Schedule", "Heat", "Off"] : ["Schedule", "On", "Off"];
     const track = arcPath(0, 1);
+    // A node that publishes no schedule gets no schedule button (R4: omitted at load, never removed later).
+    const schedule = channel.entities.schedule !== undefined;
     this.#root.innerHTML = `<style>${STYLE}</style>
 <div class="card" part="card">
-  <div class="header"><span class="name"></span><span class="health"><span class="dot"></span><span class="age"></span></span></div>
+  <div class="header${schedule ? " with-button" : ""}"><span class="name"></span><span class="health"><span class="dot"></span><span class="age"></span></span>${schedule
+    ? `<button class="iconbtn sched" aria-label="Schedule" aria-expanded="false">${svgIcon("week")}${svgIcon("close")}</button>`
+    : ""}</div>
   <div class="stage">
     <div class="gauge">
       <svg viewBox="0 0 ${VIEWBOX} ${VIEWBOX}">
@@ -276,6 +328,18 @@ export class NrhaChannelCard extends HTMLElement {
       <div class="chips" role="radiogroup" aria-labelledby="pd">${BOOST_MINUTES[channel.channel].map((m) => `<button class="chip dur" role="radio" aria-checked="false" data-m="${m}">${formatDuration(m)}</button>`).join("")}</div>
       <div class="pactions"><button class="btn cancel">Cancel</button><button class="btn primary start"></button></div>
     </div>
+    ${schedule
+      ? `<div class="schedule" hidden role="region" aria-label="Schedule, read-only">
+      <div class="plabel slabel"><span class="sday"></span><span class="sread"></span></div>
+      <div class="week">
+        <div class="days" role="group" aria-label="Day">${DAYS.map((d) => `<button class="day" aria-pressed="false" aria-label="${DAY_NAMES[d]}" data-day="${d}">${DAY_NAMES[d].charAt(0)}</button>`).join("")}</div>
+        <div class="timeline" aria-hidden="true"><div class="segs"></div><div class="now"></div></div>
+        <div class="ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+        <ol class="changes"></ol>
+      </div>
+      <div class="snote"></div>
+    </div>`
+      : ""}
   </div>
   <div class="status" role="status" aria-live="polite"><span class="stext"><b class="lead"></b><span class="rest"></span></span><button class="end" hidden></button></div>
   <div class="controls">
@@ -306,6 +370,13 @@ export class NrhaChannelCard extends HTMLElement {
       else this.setMode("auto");
     });
     this.el(".cancel").addEventListener("click", () => { this.closePicker(); });
+    if (this.#root.querySelector(".sched")) {
+      this.el(".sched").addEventListener("click", () => { this.toggleSchedule(); });
+      this.el(".schedule").addEventListener("keydown", (event) => { if (event.key === "Escape") this.closeSchedule(); });
+      for (const day of this.#root.querySelectorAll<HTMLButtonElement>(".day")) {
+        day.addEventListener("click", () => { this.#scheduleDay = day.dataset["day"] as Day; this.render(); });
+      }
+    }
     this.el(".start").addEventListener("click", () => { this.startBoost(); });
     this.el(".picker").addEventListener("keydown", (event) => { if (event.key === "Escape") this.closePicker(); });
     for (const chip of this.#root.querySelectorAll<HTMLButtonElement>(".chip.dur")) {
@@ -398,6 +469,7 @@ export class NrhaChannelCard extends HTMLElement {
     if (view.heating) this.renderDial(view);
     else this.renderGauge(config, view, now);
     this.renderPicker(view.heating);
+    this.renderSchedule(view, now);
     this.renderStatus(view, now);
     this.renderControls(view);
   }
@@ -513,9 +585,11 @@ export class NrhaChannelCard extends HTMLElement {
 
   private renderPicker(heating: boolean): void {
     const picker = this.#picker;
+    // The picker and the schedule panel each cover the stage in place of the gauge (R3).
+    const covered = picker !== null || this.#scheduleDay !== null;
     this.el(".picker").hidden = picker === null;
-    this.el(".gauge").style.visibility = picker ? "hidden" : "visible";
-    this.el(heating ? ".steps" : ".readiness").style.visibility = picker ? "hidden" : "visible";
+    this.el(".gauge").style.visibility = covered ? "hidden" : "visible";
+    this.el(heating ? ".steps" : ".readiness").style.visibility = covered ? "hidden" : "visible";
     if (!picker) return;
     if (heating) {
       const t = picker.temperatureC;
@@ -538,6 +612,66 @@ export class NrhaChannelCard extends HTMLElement {
       ? missing === "a temperature and a duration" ? "Choose both" : `Choose ${missing}`
       : `Start ${heating && picker.temperatureC !== null ? `${picker.temperatureC.toFixed(1)} °C · ` : ""}${formatDuration(picker.minutes ?? 0)}`;
     start.setAttribute("aria-description", missing !== null ? `Choose ${missing} first` : "Sends the boost");
+  }
+
+  private renderSchedule(view: ChannelView, now: Date): void {
+    const button = this.#root.querySelector<HTMLButtonElement>(".sched");
+    if (!button) return;
+    const shown = this.#scheduleDay;
+    const panel = this.el(".schedule");
+    panel.hidden = shown === null;
+    button.classList.toggle("open", shown !== null);
+    button.setAttribute("aria-expanded", String(shown !== null));
+    button.setAttribute("aria-label", shown === null ? "Show the schedule" : "Close the schedule");
+    button.disabled = this.#picker !== null;
+    button.setAttribute("aria-description", this.#picker ? "Close the boost picker first" : "");
+    if (shown === null) return;
+    const week = view.week;
+    const note = this.el(".snote");
+    this.el(".week").hidden = week.kind !== "week";
+    note.hidden = week.kind === "week";
+    this.el(".sday").textContent = week.kind === "week" ? DAY_NAMES[shown] : "Schedule";
+    this.el(".sread").textContent = week.kind === "week" && week.readAt
+      ? `Read ${formatAge(week.readAt, now)} · edit on the thermostat`
+      : "Edit on the wall thermostat";
+    if (week.kind !== "week") {
+      note.textContent = week.kind === "unread"
+        ? "The receiver's schedule hasn't been read yet. It appears here once the node publishes it."
+        : "The node's schedule isn't in a form this card reads. Check the node and integration versions.";
+      return;
+    }
+    const local = localNow(now, this.#hassObj?.config?.time_zone);
+    for (const day of this.#root.querySelectorAll<HTMLButtonElement>(".day")) {
+      day.setAttribute("aria-pressed", String(day.dataset["day"] === shown));
+      day.classList.toggle("today", day.dataset["day"] === local.day);
+    }
+    const isToday = shown === local.day;
+    const steps = changes(week.days[shown]);
+    const colour = view.heating ? "var(--nrha-schedule)" : "var(--nrha-water)";
+    this.el(".segs").innerHTML = steps.map((step, i) => {
+      if (step.off) return "";
+      const end = steps[i + 1]?.minute ?? 1440;
+      return `<i style="left:${(step.minute / 1440) * 100}%;width:${((end - step.minute) / 1440) * 100}%;background:${colour}"></i>`;
+    }).join("");
+    const marker = this.el(".now");
+    marker.hidden = !isToday;
+    marker.style.left = `${(local.minute / 1440) * 100}%`;
+    // A day's 00:00 step that only carries the previous day on isn't a change of its own.
+    const before = week.days[DAYS[(DAYS.indexOf(shown) + 6) % 7] ?? shown].at(-1);
+    const first = steps[0];
+    const listed = first && before && first.off === before.off && first.setpointC === before.setpointC ? steps.slice(1) : steps;
+    const current = isToday ? steps[stepAt(steps, local.minute)] : undefined;
+    const following = current === undefined ? undefined : steps[steps.indexOf(current) + 1];
+    const value = (step: Step): string => (step.off ? "Off" : step.setpointC === null ? "On" : `${step.setpointC} °C`);
+    const row = (step: Step, time: string, tag: string): string =>
+      `<li class="change${tag === "now" ? " current" : ""}"><span class="t">${time}</span>`
+      + `<span class="sw" style="background:${step.off ? "var(--nrha-off)" : colour}"></span>${escapeHtml(value(step))}<span class="tag">${tag}</span></li>`;
+    const list = this.el(".changes");
+    list.innerHTML = first !== undefined && listed.length === 0
+      ? row(first, "", "all day")
+      : listed.map((step) => row(step, hhmm(step.minute), step === current ? "now" : step === following ? "next" : "")).join("");
+    const currentRow = list.querySelector<HTMLElement>(".current");
+    if (currentRow) list.scrollTop = Math.max(0, currentRow.offsetTop - list.offsetTop - 2);
   }
 
   private renderStatus(view: ChannelView, now: Date): void {

@@ -17,13 +17,16 @@ type StateMap = Record<string, string | [string, Record<string, unknown>]>;
 
 const ROLES = [
   "mode_control", "target", "boost", "boost_minutes_left", "reporting", "next_schedule_change", "room_temperature",
-  "calling", "override", "cylinder_temperature", "ready", "ready_at", "last_reported", "end_boost",
+  "calling", "override", "cylinder_temperature", "ready", "ready_at", "last_reported", "end_boost", "last_request", "schedule",
 ];
 
 /** Installed in the page: a card bound to a mock hass whose states the test swaps. */
-function harness(kind: Kind, width: number, bundle: string): string {
+function harness(kind: Kind, width: number, bundle: string, fixedNow: string | null): string {
   const entities = Object.fromEntries(ROLES.map((r) => [r, `x.${kind}_${r}`]));
-  return `<!doctype html><html><head><style>
+  // A fixed clock, for checks that depend on the time of day.
+  const clock = fixedNow === null ? "" : `const fixed = Date.parse("${fixedNow}");
+  window.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(fixed); } static now() { return fixed; } };`;
+  return `<!doctype html><html><head><script>${clock}</script><style>
   body{margin:0;padding:16px;background:#f2f2f2;font-family:sans-serif}
   body.dark{background:#111;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--card-background-color:#1c1c1c;--divider-color:rgba(255,255,255,.12)}
   #host{width:${width}px;height:520px}
@@ -39,7 +42,7 @@ function harness(kind: Kind, width: number, bundle: string): string {
       const id = "x.${kind}_" + role;
       states[id] = { entity_id: id, state, attributes, last_changed: "", last_updated: "" };
     }
-    window.hass = window.card.hass = { states, locale: { language: "en-GB" },
+    window.hass = window.card.hass = { states, locale: { language: "en-GB" }, config: { time_zone: "Europe/London" },
       callWS: async () => ({ channels: [channel] }),
       callService: async (domain, service, data) => { window.calls.push({ domain, service, data }); } };
   };
@@ -54,6 +57,20 @@ function harness(kind: Kind, width: number, bundle: string): string {
 }
 
 const minutesFromNow = (m: number): string => new Date(Date.now() + m * 60_000).toISOString();
+
+const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+// The receiver's week as node 8.2 published it: six transitions a day, two of them repeats.
+const HEAT_DAY = [
+  { from: "00:00", off: true, setpointC: null }, { from: "06:30", off: false, setpointC: 20 }, { from: "08:30", off: true, setpointC: null },
+  { from: "12:00", off: true, setpointC: null }, { from: "14:00", off: true, setpointC: null }, { from: "16:30", off: false, setpointC: 20 },
+  { from: "22:00", off: true, setpointC: null },
+];
+const WATER_DAY = [
+  { from: "00:00", off: true, setpointC: null }, { from: "06:30", off: false, setpointC: null }, { from: "08:30", off: true, setpointC: null },
+  { from: "16:00", off: false, setpointC: null }, { from: "21:30", off: true, setpointC: null },
+];
+const scheduleState = (day: unknown[]): [string, Record<string, unknown>] =>
+  [minutesFromNow(-90), { source: "receiver", days: DAYS.map((d) => ({ day: d, steps: day })) }];
 
 const HEATING: Record<string, StateMap> = {
   schedule: { mode_control: "auto", target: "19", room_temperature: "18.4", calling: "on", last_reported: minutesFromNow(-2), next_schedule_change: minutesFromNow(90) },
@@ -146,10 +163,10 @@ before(async () => {
 });
 after(async () => { await browser.close(); });
 
-async function open(kind: Kind, width: number, states: StateMap): Promise<Page> {
+async function open(kind: Kind, width: number, states: StateMap, fixedNow: string | null = null): Promise<Page> {
   const page = await browser.newPage();
   await page.setViewport({ width: width + 32, height: 560 });
-  await page.setContent(harness(kind, width, bundle));
+  await page.setContent(harness(kind, width, bundle, fixedNow));
   await page.evaluate((s) => { window.setStates(s); }, states);
   await page.waitForFunction(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector(".controls") !== null);
   return page;
@@ -197,6 +214,34 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
         assert.deepEqual(problems, []);
         await page.close();
       });
+
+      it("opens the schedule panel in place of the gauge without moving anything or overflowing (R1, R3, R5)", async () => {
+        const states = { ...Object.values(scenarios)[0]!, schedule: scheduleState(kind === "heating" ? HEAT_DAY : WATER_DAY) };
+        const page = await open(kind, width, states, "2026-12-24T13:20:00Z");
+        await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+        const baseline = await boxes(page);
+        await shadowClick(page, ".sched");
+        assert.deepEqual(await boxes(page), baseline, "the schedule panel moved a region");
+        const layout = await page.evaluate(() => {
+          const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
+          const panel = root.querySelector<HTMLElement>(".schedule")!;
+          const list = root.querySelector<HTMLElement>(".changes")!;
+          return {
+            overflow: panel.scrollHeight - panel.clientHeight,
+            listHidden: list.scrollHeight - list.clientHeight,
+            showing: [...root.querySelectorAll(".gauge *, .steps, .readiness")].filter((el) => getComputedStyle(el).visibility === "visible").length,
+          };
+        });
+        assert.deepEqual(layout, { overflow: 0, listHidden: 0, showing: 0 });
+        assert.deepEqual(await smallTargets(page), []);
+        await page.screenshot({ path: `${SHOTS}/${kind}-${width}-schedule.png` });
+        await page.evaluate(() => { document.body.classList.add("dark"); });
+        await page.screenshot({ path: `${SHOTS}/${kind}-${width}-schedule-dark.png` });
+        await setStates(page, { ...states, schedule: "unknown" });
+        assert.deepEqual(await boxes(page), baseline, "the unread note moved a region");
+        await page.screenshot({ path: `${SHOTS}/${kind}-${width}-schedule-unread.png` });
+        await page.close();
+      });
     });
   }
 }
@@ -215,9 +260,42 @@ describe("boost picker", () => {
     assert.equal((await shadowState(page, ".start")).text, "Start 22.5 °C · 1 h 30");
     assert.deepEqual(await page.evaluate("window.calls"), []);
     await shadowClick(page, ".start");
-    assert.deepEqual(await page.evaluate("window.calls"), [
-      { domain: "node_red_home_automation", service: "boost", data: { device_id: "dev", minutes: 90, temperature: 22.5 } },
-    ]);
+    const calls = await page.evaluate("window.calls") as { data: Record<string, unknown> }[];
+    assert.equal(calls.length, 1);
+    const { request_id: requestId, ...data } = calls[0]!.data;
+    assert.deepEqual(data, { device_id: "dev", minutes: 90, temperature: 22.5 });
+    assert.match(String(requestId), /^nrha-[0-9a-f]{24}$/);
+    await page.close();
+  });
+
+  it("waits for the node's answer to its own request id, not for Boost to turn on (R6)", async () => {
+    const page = await open("heating", 390, HEATING["schedule"]!);
+    const pending = () => page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector(".act")!.classList.contains("pending"));
+    const boost = async (): Promise<string> => {
+      await shadowClick(page, ".act");
+      await shadowClick(page, ".chip.temp[data-t='21']");
+      await shadowClick(page, ".chip.dur[data-m='30']");
+      await shadowClick(page, ".start");
+      const calls = await page.evaluate("window.calls") as { data: { request_id: string } }[];
+      return calls.at(-1)!.data.request_id;
+    };
+    const id = await boost();
+    const answer = (requestId: string, outcome: string, reason: string | null = null): StateMap =>
+      ({ ...HEATING["boost"]!, last_request: [outcome, { requestId, outcome, reason }] });
+    await setStates(page, answer("nrha-someone-else", "confirmed"));
+    assert.equal(await pending(), true, "Boost turning on, or another request's answer, doesn't confirm this one");
+    await setStates(page, answer(id, "sending"));
+    assert.equal(await pending(), true);
+    await setStates(page, answer(id, "confirmed"));
+    assert.equal(await pending(), false);
+    assert.match((await shadowState(page, ".stext")).text, /^Boost 22 °C until/);
+
+    await setStates(page, HEATING["schedule"]!);
+    const second = await boost();
+    assert.notEqual(second, id);
+    await setStates(page, { ...HEATING["schedule"]!, last_request: ["failed", { requestId: second, outcome: "failed", reason: "setpoint-not-kept" }] });
+    assert.equal(await pending(), false);
+    assert.equal((await shadowState(page, ".stext")).text, "Failed · the receiver didn't keep the temperature");
     await page.close();
   });
 
@@ -265,6 +343,57 @@ describe("boost picker", () => {
     await shadowClick(page, ".mode.off");
     await page.waitForFunction(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector(".status")!.textContent.includes("MQTT"));
     assert.match((await shadowState(page, ".status")).text, /^Not confirmed · MQTT is not connected$/);
+    await page.close();
+  });
+});
+
+describe("schedule panel", () => {
+  const week = { ...HEATING["offPeriod"]!, schedule: scheduleState(HEAT_DAY) };
+  const rows = (page: Page) => page.evaluate(() => [...document.querySelector("nrha-channel-card")!.shadowRoot!.querySelectorAll(".change")]
+    .map((li) => [...li.childNodes].map((c) => c.textContent?.trim() ?? "").filter(Boolean).join(" ") + (li.classList.contains("current") ? " *" : "")));
+  const marker = (page: Page) => page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(".now")!.hidden);
+
+  it("opens on today in the receiver's time zone, listing each change once with what is in force now and next", async () => {
+    const page = await open("heating", 390, week, "2026-12-24T13:20:00Z");
+    await shadowClick(page, ".sched");
+    assert.equal((await shadowState(page, ".day[aria-pressed=true]")).text, "T");
+    assert.equal((await shadowState(page, ".sday")).text, "Thursday");
+    // 00:00 Off only carries Wednesday's 22:00 Off on, and 12:00 and 14:00 repeat 08:30.
+    assert.deepEqual(await rows(page), ["06:30 20 °C", "08:30 Off now *", "16:30 20 °C next", "22:00 Off"]);
+    assert.equal(await marker(page), false);
+    await shadowClick(page, ".day[data-day='saturday']");
+    assert.deepEqual(await rows(page), ["06:30 20 °C", "08:30 Off", "16:30 20 °C", "22:00 Off"], "another day has no now or next");
+    assert.equal(await marker(page), true);
+    await page.close();
+  });
+
+  it("shows nothing as in force before the day's first change, when yesterday's last step still holds", async () => {
+    const page = await open("heating", 390, week, "2026-12-24T03:00:00Z");
+    await shadowClick(page, ".sched");
+    assert.deepEqual(await rows(page), ["06:30 20 °C next", "08:30 Off", "16:30 20 °C", "22:00 Off"]);
+    await page.close();
+  });
+
+  it("swaps with the boost picker, closes with Escape and returns focus to its button", async () => {
+    const page = await open("heating", 390, week, "2026-12-24T13:20:00Z");
+    await shadowClick(page, ".sched");
+    await shadowClick(page, ".act");
+    const hidden = () => page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(".schedule")!.hidden);
+    assert.equal(await hidden(), true, "Boost replaces the schedule panel");
+    assert.equal((await shadowState(page, ".sched")).disabled, true, "the schedule waits until the picker is closed");
+    await shadowClick(page, ".cancel");
+    await shadowClick(page, ".sched");
+    await page.keyboard.press("Escape");
+    assert.equal(await hidden(), true);
+    assert.equal(await page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.activeElement?.classList.contains("sched")), true);
+    await page.close();
+  });
+
+  it("says when the node hasn't read the schedule rather than drawing an empty week", async () => {
+    const page = await open("hot_water", 390, { ...HOT_WATER["ready"]!, schedule: "unknown" });
+    await shadowClick(page, ".sched");
+    assert.match((await shadowState(page, ".snote")).text, /hasn't been read yet/);
+    assert.equal(await page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(".week")!.hidden), true);
     await page.close();
   });
 });

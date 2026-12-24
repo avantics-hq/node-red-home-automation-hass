@@ -22,6 +22,7 @@ from homeassistant.helpers.typing import ConfigType
 from .channel import channel_summary
 from .const import (
     ATTR_MINUTES,
+    ATTR_REQUEST_ID,
     ATTR_TEMPERATURE,
     CHANNEL_HEATING,
     CONF_BASE_TOPIC,
@@ -35,6 +36,7 @@ from .const import (
     MIN_BOOST_MINUTES,
     MIN_HOT_WATER_BOOST_MINUTES,
     MIN_TARGET_C,
+    REQUEST_ID_MAX,
     SERVICE_BOOST,
     SERVICE_END_BOOST,
     WS_CHANNELS,
@@ -47,6 +49,7 @@ BOOST_SCHEMA = probatio.Schema(
         probatio.Required(CONF_DEVICE_ID): cv.string,
         probatio.Required(ATTR_MINUTES): probatio.All(probatio.Coerce(int), probatio.Range(min=MIN_BOOST_MINUTES, max=MAX_BOOST_MINUTES)),
         probatio.Optional(ATTR_TEMPERATURE): probatio.Coerce(float),
+        probatio.Optional(ATTR_REQUEST_ID): probatio.All(cv.string, probatio.Length(min=1, max=REQUEST_ID_MAX)),
     }
 )
 END_BOOST_SCHEMA = probatio.Schema({probatio.Required(CONF_DEVICE_ID): cv.string})
@@ -107,6 +110,7 @@ async def _boost(call: ServiceCall) -> None:
     entry = _channel_entry(call.hass, call.data[CONF_DEVICE_ID])
     minutes: int = call.data[ATTR_MINUTES]
     temperature: float | None = call.data.get(ATTR_TEMPERATURE)
+    request_id: str | None = call.data.get(ATTR_REQUEST_ID)
     payload: str
     if entry.data[CONF_CHANNEL] == CHANNEL_HEATING:
         if temperature is None:
@@ -115,10 +119,16 @@ async def _boost(call: ServiceCall) -> None:
             raise ServiceValidationError(
                 f"A boost temperature is {MIN_TARGET_C:g} to {MAX_TARGET_C:g} °C in half degrees, not {temperature:g}"
             )
-        payload = json.dumps({"minutes": minutes, "setpointC": temperature}, separators=(",", ":"))
+        boost: dict[str, Any] = {"minutes": minutes, "setpointC": temperature}
+        if request_id is not None:
+            boost["requestId"] = request_id
+        payload = json.dumps(boost, separators=(",", ":"))
     else:
         if temperature is not None:
             raise ServiceValidationError("A hot water boost takes minutes only: its receiver target is fixed")
+        if request_id is not None:
+            # The node takes a hot water boost as bare minutes, which can't carry an id.
+            raise ServiceValidationError("A hot water boost can't carry a request id: the node takes its minutes only")
         if minutes < MIN_HOT_WATER_BOOST_MINUTES:
             raise ServiceValidationError(
                 f"A hot water boost is at least {MIN_HOT_WATER_BOOST_MINUTES} minutes: the receiver turns a shorter one into 60"

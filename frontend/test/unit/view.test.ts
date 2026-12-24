@@ -5,7 +5,7 @@ import { boostBlocked, boostMissing, readChannel, statusOf, type ChannelView, ty
 
 const ROLES: readonly Role[] = [
   "mode_control", "target", "boost", "boost_minutes_left", "reporting", "next_schedule_change",
-  "room_temperature", "calling", "override", "cylinder_temperature", "ready", "ready_at", "last_reported",
+  "room_temperature", "calling", "override", "cylinder_temperature", "ready", "ready_at", "last_reported", "last_request",
 ];
 
 function channel(kind: ChannelInfo["channel"]): ChannelInfo {
@@ -108,7 +108,7 @@ describe("statusOf", () => {
 
   it("puts a failed request before everything else and an unavailable channel before the mode", () => {
     const view = readChannel(channel("heating"), states("heating", { mode_control: "unavailable" }));
-    assert.match(text(view, { failure: "timed out" }), /^Not confirmed · timed out$/);
+    assert.match(text(view, { failure: { lead: "Refused", detail: "the channel is off" } }), /^Refused · the channel is off$/);
     assert.match(text(view), /^Unavailable/);
   });
 
@@ -116,6 +116,18 @@ describe("statusOf", () => {
     const view = readChannel(channel("heating"), states("heating", { mode_control: "auto", target: "19" }));
     assert.equal(text(view, { pickerMissing: "a duration" }), "Choose a duration");
     assert.equal(text(view, { pickerMissing: null }), "Ready to start · nothing is sent until you press Start");
+  });
+});
+
+describe("readChannel's last request", () => {
+  it("reads the node's answer and its caller's id, and nothing before the first request", () => {
+    const read = (value: string | [string, Record<string, unknown>]) =>
+      readChannel(channel("heating"), states("heating", { mode_control: "auto", last_request: value })).lastRequest;
+    assert.equal(read("unknown"), null);
+    assert.deepEqual(read(["failed", { requestId: "nrha-1", outcome: "failed", reason: "setpoint-not-kept" }]),
+      { requestId: "nrha-1", outcome: "failed", reason: "setpoint-not-kept" });
+    assert.deepEqual(read(["confirmed", { requestId: null, outcome: "done", reason: null }]),
+      { requestId: null, outcome: null, reason: null });
   });
 });
 

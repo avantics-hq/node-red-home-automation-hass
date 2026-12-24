@@ -20,6 +20,9 @@ NODE_IDENTIFIER: Final = re.compile(r"^nrha_(?P<node>.+)_(?P<channel>heating|hot
 
 ATTR_MINUTES: Final = "minutes"
 ATTR_TEMPERATURE: Final = "temperature"
+# The caller's own id for a request, echoed on the node's Last request (node 8.2).
+ATTR_REQUEST_ID: Final = "request_id"
+REQUEST_ID_MAX: Final = 64
 
 SERVICE_BOOST: Final = "boost"
 SERVICE_END_BOOST: Final = "end_boost"

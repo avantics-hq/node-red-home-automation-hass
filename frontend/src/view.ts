@@ -4,6 +4,8 @@
 // node's "None") and the card's domain rules.
 
 import type { ChannelInfo, HassEntity, Role } from "./hass.ts";
+import { isOutcome, type Failure, type LastRequest } from "./request.ts";
+import { readWeek, type Week } from "./schedule.ts";
 
 export type Mode = "auto" | "heat" | "off";
 export type OverrideKind = "schedule" | "manual" | "hold" | "boost" | "off";
@@ -31,6 +33,9 @@ export interface ChannelView {
   readonly readyAt: Date | null;
   readonly nextChange: Date | null;
   readonly lastReported: Date | null;
+  /** The channel's last request and its outcome; null before any. */
+  readonly lastRequest: LastRequest | null;
+  readonly week: Week;
 }
 
 const SENTINELS: Readonly<Record<string, true>> = { "": true, unknown: true, unavailable: true, None: true, none: true, null: true };
@@ -77,6 +82,7 @@ export function readChannel(channel: ChannelInfo, states: States): ChannelView {
   const minutes = numberOf(state("boost_minutes_left"));
   const override = entity("override");
   const overrideKind = known(override?.state);
+  const request = entity("last_request");
   return {
     heating,
     unavailable: modeControl === undefined || modeControl.state === "unavailable",
@@ -100,6 +106,15 @@ export function readChannel(channel: ChannelInfo, states: States): ChannelView {
     readyAt: dateOf(state("ready_at")),
     nextChange: dateOf(state("next_schedule_change")),
     lastReported: dateOf(state("last_reported")),
+    lastRequest:
+      request === undefined || known(request.state) === null
+        ? null
+        : {
+            requestId: typeof request.attributes["requestId"] === "string" ? request.attributes["requestId"] : null,
+            outcome: isOutcome(request.attributes["outcome"]) ? request.attributes["outcome"] : null,
+            reason: typeof request.attributes["reason"] === "string" ? request.attributes["reason"] : null,
+          },
+    week: readWeek(entity("schedule")),
   };
 }
 
@@ -130,7 +145,7 @@ export function boostBlocked(view: ChannelView): string | null {
 export interface StatusContext {
   readonly now: Date;
   readonly clock: (date: Date) => string;
-  readonly failure: string | null;
+  readonly failure: Failure | null;
   readonly pickerMissing: string | null | undefined;
 }
 
@@ -149,7 +164,7 @@ const degrees = (c: number): string => (Number.isInteger(c) ? `${c} °C` : `${c.
 export function statusOf(view: ChannelView, ctx: StatusContext): Status {
   const thing = view.heating ? "heating" : "hot water";
   const plain = (lead: string, rest = "", warn = false): Status => ({ lead, rest, warn, endable: null });
-  if (ctx.failure !== null) return plain("Not confirmed", ` · ${ctx.failure}`, true);
+  if (ctx.failure !== null) return plain(ctx.failure.lead, ` · ${ctx.failure.detail}`, true);
   if (view.unavailable) return plain("Unavailable", ` · the ${thing} channel isn't reporting to Home Assistant`, true);
   if (view.stale) return plain("No recent report", " · readings may be out of date", true);
   if (ctx.pickerMissing !== undefined) {

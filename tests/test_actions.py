@@ -63,6 +63,29 @@ async def test_heating_boost_refuses_incomplete_or_invalid_requests(
     mqtt_mock.async_publish.assert_not_called()
 
 
+async def test_heating_boost_carries_the_callers_request_id(hass: HomeAssistant, mqtt_mock, channels) -> None:
+    heating, _ = channels
+    await _call(hass, "boost", {"device_id": heating.id, "minutes": 30, "temperature": 21.5, "request_id": "nrha-0a1b"})
+    _published_once(mqtt_mock, "home/house/heating/boost/set", '{"minutes":30,"setpointC":21.5,"requestId":"nrha-0a1b"}')
+
+
+@pytest.mark.parametrize("request_id", ["", "x" * 65])
+async def test_boost_refuses_a_request_id_the_node_would_refuse(
+    hass: HomeAssistant, mqtt_mock, channels, request_id: str
+) -> None:
+    heating, _ = channels
+    with pytest.raises(probatio.Invalid):
+        await _call(hass, "boost", {"device_id": heating.id, "minutes": 30, "temperature": 21, "request_id": request_id})
+    mqtt_mock.async_publish.assert_not_called()
+
+
+async def test_hot_water_boost_refuses_a_request_id_it_cant_carry(hass: HomeAssistant, mqtt_mock, channels) -> None:
+    _, hot_water = channels
+    with pytest.raises(ServiceValidationError, match="request id"):
+        await _call(hass, "boost", {"device_id": hot_water.id, "minutes": 60, "request_id": "nrha-0a1b"})
+    mqtt_mock.async_publish.assert_not_called()
+
+
 async def test_hot_water_boost_takes_minutes_only(hass: HomeAssistant, mqtt_mock, channels) -> None:
     _, hot_water = channels
     with pytest.raises(ServiceValidationError):
