@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a node channel",
-        "description": "Choose a heating or hot water channel published by the Node-RED Home Automation nodes.",
+        "description": "Choose a heating or hot water channel, or a theatre, published by the Node-RED Home Automation nodes.",
         "data": { "device_id": "Channel" }
       },
       "topic": {
@@ -23,19 +23,38 @@
   "services": {
     "boost": {
       "name": "Boost",
-      "description": "Ask the node for a boost. Heating needs a temperature and minutes; hot water takes minutes only.",
+      "description": "Ask the node for a boost. Heating needs a temperature and minutes; hot water takes its 60 minutes only.",
       "fields": {
         "device_id": { "name": "Channel", "description": "The node channel's device." },
-        "minutes": { "name": "Minutes", "description": "How long the boost lasts: 1 to 360 for heating, 60 to 360 for hot water." },
+        "minutes": { "name": "Minutes", "description": "How long the boost lasts: 1 to 360 for heating, exactly 60 for hot water." },
         "temperature": { "name": "Temperature", "description": "Heating only: the boost target, in half degrees." },
-        "request_id": { "name": "Request ID", "description": "Heating only: your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
+        "request_id": { "name": "Request ID", "description": "Your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
       }
     },
     "end_boost": {
       "name": "End boost",
       "description": "Ask the node to end a running boost.",
       "fields": {
-        "device_id": { "name": "Channel", "description": "The node channel's device." }
+        "device_id": { "name": "Channel", "description": "The node channel's device." },
+        "request_id": { "name": "Request ID", "description": "Your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
+      }
+    },
+    "set_mode": {
+      "name": "Set mode",
+      "description": "Ask the node for a mode: auto follows the schedule, heat (on, for hot water) runs, off stays off.",
+      "fields": {
+        "device_id": { "name": "Channel", "description": "The node channel's device." },
+        "mode": { "name": "Mode", "description": "auto, heat or off." },
+        "request_id": { "name": "Request ID", "description": "Your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
+      }
+    },
+    "set_target": {
+      "name": "Set target",
+      "description": "Ask the node for a heating target. In auto, it holds until the schedule's next change.",
+      "fields": {
+        "device_id": { "name": "Channel", "description": "The heating channel's device." },
+        "temperature": { "name": "Temperature", "description": "The target, 5 to 32 °C in half degrees." },
+        "request_id": { "name": "Request ID", "description": "Your own id for this request, 1 to 64 characters. The channel's Last request sensor carries it with the node's answer." }
       }
     }
   }

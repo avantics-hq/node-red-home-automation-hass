@@ -1,16 +1,13 @@
 // Renders the built bundle in Chromium against a mock `hass` and checks the UX
-// guide's layout and interaction rules. Set CHROME_PATH to a Chromium binary;
-// screenshots go to $NRHA_SHOTS (default /tmp/nrha-card-shots).
+// guide's layout and interaction rules for the heating and hot water card.
 
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { after, before, describe, it } from "node:test";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
+import { BUNDLE, CHROME, SHOTS, helpers } from "./support.ts";
 
-const BUNDLE = new URL("../../../custom_components/node_red_home_automation/frontend/nrha-channel-card.js", import.meta.url);
-const SHOTS = process.env["NRHA_SHOTS"] ?? "/tmp/nrha-card-shots";
-const CHROME = process.env["CHROME_PATH"] ?? "/usr/sbin/chromium";
-const REGIONS = [".card", ".header", ".stage", ".status", ".controls"] as const;
+const { boxes, smallTargets, click: shadowClick, state: shadowState } = helpers("nrha-channel-card");
 
 type Kind = "heating" | "hot_water";
 type StateMap = Record<string, string | [string, Record<string, unknown>]>;
@@ -92,8 +89,6 @@ const HOT_WATER: Record<string, StateMap> = {
   unavailable: { mode_control: "unavailable" },
 };
 
-interface Box { x: number; y: number; width: number; height: number }
-
 /** What the harness page defines on window. */
 declare global {
   interface Window {
@@ -102,16 +97,6 @@ declare global {
     /** The last mock hass handed to the card; the card exposes no getter. */
     hass: Record<string, unknown>;
   }
-}
-
-async function boxes(page: Page): Promise<Record<string, Box>> {
-  return page.evaluate((selectors) => {
-    const root = (document.querySelector("nrha-channel-card") as HTMLElement & { shadowRoot: ShadowRoot }).shadowRoot;
-    return Object.fromEntries(selectors.map((s) => {
-      const r = root.querySelector(s)!.getBoundingClientRect();
-      return [s, { x: r.x, y: r.y, width: r.width, height: r.height }];
-    }));
-  }, [...REGIONS]);
 }
 
 /** Each region shows something: no blank stage, status or header (R10). */
@@ -127,30 +112,13 @@ async function emptyRegions(page: Page): Promise<string[]> {
   });
 }
 
-/** Visible controls smaller than 40 px; the status End control extends its hit area with ::after. */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
-    return [...root.querySelectorAll<HTMLElement>("button, [role=slider]")].flatMap((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || getComputedStyle(el).visibility === "hidden") return [];
-      const after = getComputedStyle(el, "::after");
-      const extra = after.content !== "none" ? -2 * parseFloat(after.top) : 0;
-      const size = el.getAttribute("role") === "slider" ? 44 : Math.min(r.width, r.height + extra);
-      return size >= 40 ? [] : [`${el.className || el.tagName} ${Math.round(r.width)}×${Math.round(r.height)}`];
-    });
+/** The actions the card called, each request id checked for shape and replaced by "<id>". */
+async function calls(page: Page): Promise<{ domain: string; service: string; data: Record<string, unknown> }[]> {
+  const made = await page.evaluate("window.calls") as { domain: string; service: string; data: Record<string, unknown> }[];
+  return made.map((call) => {
+    assert.match(String(call.data["request_id"]), /^nrha-[0-9a-f]{24}$/, `${call.service} carries a request id`);
+    return { ...call, data: { ...call.data, request_id: "<id>" } };
   });
-}
-
-async function shadowClick(page: Page, selector: string): Promise<void> {
-  await page.evaluate((s) => { document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(s)!.click(); }, selector);
-}
-
-async function shadowState(page: Page, selector: string): Promise<{ disabled: boolean; text: string; hidden: boolean }> {
-  return page.evaluate((s) => {
-    const el = document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLButtonElement>(s)!;
-    return { disabled: el.disabled, text: el.textContent.trim(), hidden: el.hidden === true };
-  }, selector);
 }
 
 let browser: Browser;
@@ -260,11 +228,9 @@ describe("boost picker", () => {
     assert.equal((await shadowState(page, ".start")).text, "Start 22.5 °C · 1 h 30");
     assert.deepEqual(await page.evaluate("window.calls"), []);
     await shadowClick(page, ".start");
-    const calls = await page.evaluate("window.calls") as { data: Record<string, unknown> }[];
-    assert.equal(calls.length, 1);
-    const { request_id: requestId, ...data } = calls[0]!.data;
-    assert.deepEqual(data, { device_id: "dev", minutes: 90, temperature: 22.5 });
-    assert.match(String(requestId), /^nrha-[0-9a-f]{24}$/);
+    assert.deepEqual(await calls(page), [
+      { domain: "node_red_home_automation", service: "boost", data: { device_id: "dev", minutes: 90, temperature: 22.5, request_id: "<id>" } },
+    ]);
     await page.close();
   });
 
@@ -307,8 +273,8 @@ describe("boost picker", () => {
     assert.deepEqual(offered, ["60:true"], "the receiver boosts hot water for exactly an hour");
     assert.deepEqual(await shadowState(page, ".start"), { disabled: false, text: "Start 1 h", hidden: false });
     await shadowClick(page, ".start");
-    assert.deepEqual(await page.evaluate("window.calls"), [
-      { domain: "node_red_home_automation", service: "boost", data: { device_id: "dev", minutes: 60 } },
+    assert.deepEqual(await calls(page), [
+      { domain: "node_red_home_automation", service: "boost", data: { device_id: "dev", minutes: 60, request_id: "<id>" } },
     ]);
     await page.close();
   });
@@ -329,8 +295,8 @@ describe("boost picker", () => {
     const end = await shadowState(page, ".end");
     assert.equal(end.hidden, false);
     await shadowClick(page, ".act");
-    assert.deepEqual(await page.evaluate("window.calls"), [
-      { domain: "node_red_home_automation", service: "end_boost", data: { device_id: "dev" } },
+    assert.deepEqual(await calls(page), [
+      { domain: "node_red_home_automation", service: "end_boost", data: { device_id: "dev", request_id: "<id>" } },
     ]);
     await page.close();
   });
@@ -412,8 +378,8 @@ describe("keyboard and motion", () => {
     await page.keyboard.press("ArrowUp");
     assert.equal(await page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector(".handle")!.getAttribute("aria-valuenow")), "19.5");
     await page.waitForFunction("window.calls.length === 1", { timeout: 3000 });
-    assert.deepEqual(await page.evaluate("window.calls"), [
-      { domain: "number", service: "set_value", data: { entity_id: "x.heating_target", value: 19.5 } },
+    assert.deepEqual(await calls(page), [
+      { domain: "node_red_home_automation", service: "set_target", data: { device_id: "dev", temperature: 19.5, request_id: "<id>" } },
     ]);
     await shadowClick(page, ".act");
     await page.keyboard.press("Escape");

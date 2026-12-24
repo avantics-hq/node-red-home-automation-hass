@@ -40,6 +40,22 @@ HOT_WATER_ROLES = {
 }
 
 
+# A theatre state contract's entities, as 8.2 publishes them under the area ID scheme.
+THEATRE_ROLES = {
+    "activity": "select",
+    "current": "sensor",
+    "phase": "sensor",
+    "availability": "sensor",
+    "failure": "sensor",
+    "display_health": "sensor",
+    "avr_health": "sensor",
+    "source_health": "sensor",
+    "lighting_health": "sensor",
+    "backlighting_health": "sensor",
+    "slo_breach": "binary_sensor",
+}
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load integrations from custom_components."""
@@ -82,6 +98,27 @@ def node_channel(hass: HomeAssistant, mqtt_entry: ConfigEntry) -> NodeChannelFac
                 device_id=device.id,
                 config_entry=mqtt_entry,
                 suggested_object_id=f"{node}_{channel}_{role}",
+            )
+        return device
+
+    return create
+
+
+@pytest.fixture
+def theatre_device(hass: HomeAssistant, mqtt_entry: ConfigEntry) -> Callable[[str], dr.DeviceEntry]:
+    """Create a theatre controller device and its entities, as the state contract's discovery would."""
+
+    def create(area: str) -> dr.DeviceEntry:
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=mqtt_entry.entry_id,
+            identifiers={("mqtt", f"nodered_{area}_theatre")},
+            name=f"{area.title()} Theatre Controller",
+        )
+        registry = er.async_get(hass)
+        for role, platform in THEATRE_ROLES.items():
+            registry.async_get_or_create(
+                platform, "mqtt", f"{area}_theatre_{role}", device_id=device.id, config_entry=mqtt_entry,
+                suggested_object_id=f"{area}_theatre_{role}",
             )
         return device
 

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from custom_components.node_red_home_automation.const import (
     CONF_BASE_TOPIC,
@@ -57,6 +57,27 @@ async def test_adds_heating_with_topic_from_discovery(hass: HomeAssistant, node_
         CONF_BASE_TOPIC: "home/house/heating",
     }
     assert result["result"].unique_id == "nrha_house_heating"
+
+
+async def test_adds_a_theatre_found_by_its_activity_select_without_a_topic(hass: HomeAssistant, node_channel, theatre_device) -> None:
+    heating = node_channel("house", "heating", HEATING_ROLES)
+    theatre = theatre_device("lounge")
+    result = await _start(hass)
+    assert result["data_schema"].schema[CONF_DEVICE_ID].container == {heating.id: "house Heating", theatre.id: "Lounge Theatre Controller"}
+
+    with patch(DEBUG_INFO) as debug_info:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_DEVICE_ID: theatre.id})
+    debug_info.assert_not_called()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_DEVICE_ID: theatre.id, CONF_NODE_IDENTIFIER: "nodered_lounge_theatre", CONF_CHANNEL: "theatre"}
+
+
+async def test_ignores_devices_that_are_neither_a_channel_nor_a_theatre(hass: HomeAssistant, mqtt_entry) -> None:
+    device = dr.async_get(hass).async_get_or_create(config_entry_id=mqtt_entry.entry_id, identifiers={("mqtt", "nodered_lounge_lighting")}, name="Lounge lighting")
+    er.async_get(hass).async_get_or_create("select", "mqtt", "lounge_lighting_scene", device_id=device.id, config_entry=mqtt_entry)
+    result = await _start(hass)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_devices"
 
 
 async def test_asks_for_topic_when_discovery_data_is_missing(hass: HomeAssistant, node_channel) -> None:

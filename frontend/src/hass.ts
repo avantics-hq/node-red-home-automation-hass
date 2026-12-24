@@ -24,10 +24,25 @@ export interface ChannelInfo {
   readonly entry_id: string;
   readonly title: string;
   readonly device_id: string;
-  readonly channel: "heating" | "hot_water";
-  readonly base_topic: string;
-  readonly entities: Readonly<Partial<Record<Role, string>>>;
+  readonly channel: "heating" | "hot_water" | "theatre";
+  /** None for a theatre, whose requests go through its activity select. */
+  readonly base_topic: string | null;
+  readonly entities: Readonly<Partial<Record<Role | TheatreRole, string>>>;
 }
+
+/** A theatre state contract's roles: its entities' unique_id after "<area>_theatre_". */
+export type TheatreRole =
+  | "activity"
+  | "current"
+  | "phase"
+  /** The theatre's readiness; the entity keeps its pre-4.0 name. */
+  | "availability"
+  | "failure"
+  | "display_health"
+  | "avr_health"
+  | "source_health"
+  | "lighting_health"
+  | "backlighting_health";
 
 export interface ChannelsResult {
   readonly channels: readonly ChannelInfo[];

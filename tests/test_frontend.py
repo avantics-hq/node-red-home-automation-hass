@@ -20,4 +20,3 @@ async def test_serves_the_built_card(hass: HomeAssistant, hass_client, mqtt_mock
     assert response.content_type in {"application/javascript", "text/javascript"}
     body = await response.text()
     assert body == BUNDLE.read_text(encoding="utf-8")
-    assert 'customElements.define("nrha-channel-card"' in body

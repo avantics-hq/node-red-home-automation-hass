@@ -7,18 +7,26 @@ owns how they are presented and controlled in Home Assistant.
 
 ## Scope
 
-The first controls are for the heating and hot-water nodes:
+Add each heating channel, hot water channel and theatre from **Settings →
+Devices & services → Add integration → Node-RED Home Automation**. It needs
+the nodes at 8.2.1 or later.
+
+### Heating and hot water: `custom:nrha-channel-card`
+
+```yaml
+type: custom:nrha-channel-card
+device_id: <the channel's device>
+```
 
 - **Heating Boost asks for a temperature and a duration.** Choosing Boost on the
   thermostat control collects both and sends them in one request to the heating
-  node, so a boost never runs at an inferred target. Hot water stays
-  duration-only, because its receiver target is fixed.
-- **A boost shows as pending until the node answers it.** The card gives each
-  heating boost a request ID (the `boost` action's optional `request_id`) and
-  waits for the node's Last request to answer that ID: confirmed once the
-  receiver has kept the temperature, or failed or refused with the node's
-  reason in the status line. Hot water boosts carry no ID, because the node
-  takes them as bare minutes.
+  node, so a boost never runs at an inferred target. Hot water boosts for its
+  receiver's fixed 60 minutes.
+- **Every control shows as pending until the node answers it.** Mode, Target,
+  Boost and End boost each send a fresh request ID, and the control stays
+  pending until the node's Last request answers that ID: confirmed once the
+  receiver has kept it, or failed or refused with the node's reason in the
+  status line.
 - **One override state.** The thermostat control shows whether the heating is
   following its schedule, held to a temporary target, boosted or in manual
   mode, with the target and the end time, as the heating node publishes it.
@@ -27,8 +35,46 @@ The first controls are for the heating and hot-water nodes:
   changes listed once, with what is in force now and next. Edit it on the wall
   thermostat.
 
-Both depend on heating-contract changes in the node package; this repository
-follows that contract rather than reconstructing node state in Home Assistant.
+The actions behind it, for scripts and automations too, each take an optional
+`request_id` (1 to 64 characters) that the channel's Last request sensor echoes
+with the node's answer:
+
+| Action | Fields |
+|---|---|
+| `node_red_home_automation.boost` | `device_id`, `minutes` (heating 1 to 360; hot water exactly 60), `temperature` (heating only, 5 to 32 °C in half degrees) |
+| `node_red_home_automation.end_boost` | `device_id` |
+| `node_red_home_automation.set_mode` | `device_id`, `mode` (`auto`, `heat` or `off`) |
+| `node_red_home_automation.set_target` | `device_id`, `temperature` (heating only) |
+
+### Theatre: `custom:nrha-theatre-card`
+
+```yaml
+type: custom:nrha-theatre-card
+device_id: <the theatre controller's device>
+screens:
+  - name: "Off"
+    icon: "off"
+    activity: "off"
+  - name: TV
+    icon: tv
+    sources: { Shield: tv_shield, PS5: tv_ps5 }
+  - name: Projector
+    icon: projector
+    sources: { Shield: projector_shield, PS5: projector_ps5 }
+```
+
+- **The activity and its devices.** The node's phase, the activity it reports
+  (or is switching to), how long the switch took, and a tile per device
+  (display, AVR, source, lighting, backlighting) from its health sensor.
+- **Screen and Source choose one activity.** `screens` places each of the
+  node's activities under a screen and, for a screen with several, a source:
+  the node doesn't publish its activity profiles. The card refuses screens that
+  don't place exactly the node's activities. Source stays in place, disabled,
+  while the screen is Off. The choice is outlined until the node reports it
+  ready, then filled. Requests go through the node's own activity select.
+
+These follow the node package's contracts rather than reconstructing node state
+in Home Assistant.
 
 ## UX guide
 

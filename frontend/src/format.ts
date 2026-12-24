@@ -1,5 +1,10 @@
 // Units, times and durations, worded per the UX guide (R13).
 
+/** Text made safe to put inside HTML. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 /** "30 min", "1 h", "1 h 30". */
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;

@@ -4,19 +4,16 @@
 // geometry from dial.ts.
 
 import { CYLINDER_RANGE, TARGET_RANGE, VIEWBOX, arcPath, fractionOf, pointAt, stepWithin, valueAtPoint } from "./dial.ts";
-import { clockFormatter, formatAge, formatDuration, formatReading, splitTemperature } from "./format.ts";
+import { clockFormatter, escapeHtml, formatAge, formatDuration, formatReading, splitTemperature } from "./format.ts";
 import { DOMAIN, WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "./hass.ts";
 import { svgIcon } from "./icons.ts";
-import { RequestWatch, newRequestId, type Answer, type Failure } from "./request.ts";
+import { RequestWatch, newRequestId, type Failure } from "./request.ts";
 import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
 import { boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
 
-/** How long a mode or target change may take to read back. */
-const PENDING_MS = 15_000;
-/** How long the node may take to answer a request by its id: it confirms a boost once the setpoint has held (about 20 s), with retries. */
-const ANSWER_MS = 90_000;
-const CONFIRMED: Answer = { failure: null };
+/** The node answers every request within 90 s: up to 3 sends, 30 s each (node 8.2.1). A little more, for the answer to reach the card. */
+const ANSWER_MS = 95_000;
 const NO_ANSWER: Failure = { lead: "Not confirmed", detail: "the node didn't answer; check the receiver" };
 const DAY_NAMES: Readonly<Record<Day, string>> = {
   monday: "Monday", tuesday: "Tuesday", wednesday: "Wednesday", thursday: "Thursday", friday: "Friday", saturday: "Saturday", sunday: "Sunday",
@@ -24,7 +21,8 @@ const DAY_NAMES: Readonly<Record<Day, string>> = {
 const COMMIT_MS = 700;
 // This receiver boosts hot water for exactly an hour: it turned 30, 90 and 120 minutes into 60
 // (ansible-home #112), and the node refuses less. One choice, so the picker starts with it chosen.
-const BOOST_MINUTES: Readonly<Record<ChannelInfo["channel"], readonly number[]>> = { heating: [30, 60, 90, 120], hot_water: [60] };
+const BOOST_MINUTES: Readonly<Record<"heating" | "hot_water", readonly number[]>> = { heating: [30, 60, 90, 120], hot_water: [60] };
+const boostMinutes = (channel: ChannelInfo): readonly number[] => (channel.channel === "heating" ? BOOST_MINUTES.heating : BOOST_MINUTES.hot_water);
 const BOOST_TEMPERATURES = [20, 21, 22, 23] as const;
 
 export interface CardConfig {
@@ -38,18 +36,14 @@ export interface CardConfig {
 
 interface Pending {
   readonly key: string;
-  /** The request's answer from the node's state, or null while it is still pending. */
-  readonly answer: (view: ChannelView) => Answer | null;
+  /** Every control carries a request id, and the node's Last request answers it (R6). */
+  readonly watch: RequestWatch;
   readonly timer: number;
 }
 
 interface Picker {
   temperatureC: number | null;
   minutes: number | null;
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 export class NrhaChannelCard extends HTMLElement {
@@ -131,6 +125,7 @@ export class NrhaChannelCard extends HTMLElement {
       const result = await hass.callWS<ChannelsResult>({ type: WS_CHANNELS });
       const channel = result.channels.find((c) => c.device_id === config.device_id);
       if (!channel) throw new Error("This channel isn't set up in the Node-RED Home Automation integration");
+      if (channel.channel === "theatre") throw new Error("This is a theatre: use the Node-RED Home Automation theatre card");
       this.#channel = channel;
       this.#built = false;
     } catch (error) {
@@ -153,7 +148,7 @@ export class NrhaChannelCard extends HTMLElement {
 
   private settlePending(): void {
     const view = this.view();
-    const answer = this.#pending && view ? this.#pending.answer(view) : null;
+    const answer = this.#pending && view ? this.#pending.watch.answer(view.lastRequest) : null;
     if (this.#pending && answer) {
       window.clearTimeout(this.#pending.timer);
       this.#pending = null;
@@ -161,21 +156,22 @@ export class NrhaChannelCard extends HTMLElement {
     }
   }
 
-  private async request(
-    domain: string, service: string, data: Record<string, unknown>, key: string, answer: Pending["answer"], waitMs = PENDING_MS,
-  ): Promise<void> {
+  /** Send one of the integration's actions with a fresh request id, and wait for the node's answer to it. */
+  private async request(service: string, data: Record<string, unknown>, key: string): Promise<void> {
     const hass = this.#hassObj;
-    if (!hass || this.#pending) return;
+    const config = this.#config;
+    if (!hass || !config || this.#pending) return;
     this.#failure = null;
+    const watch = new RequestWatch(newRequestId());
     const timer = window.setTimeout(() => {
       this.#pending = null;
       this.#failure = NO_ANSWER;
       this.render();
-    }, waitMs);
-    this.#pending = { key, answer, timer };
+    }, ANSWER_MS);
+    this.#pending = { key, watch, timer };
     this.render();
     try {
-      await hass.callService(domain, service, data);
+      await hass.callService(DOMAIN, service, { device_id: config.device_id, ...data, request_id: watch.requestId });
     } catch (error) {
       window.clearTimeout(timer);
       this.dropPending(timer);
@@ -190,16 +186,12 @@ export class NrhaChannelCard extends HTMLElement {
   }
 
   private setMode(mode: Mode): void {
-    const id = this.#channel?.entities.mode_control;
-    if (id === undefined) return;
-    void this.request("select", "select_option", { entity_id: id, option: mode }, `mode-${mode}`, (v) => (v.mode === mode ? CONFIRMED : null));
+    void this.request("set_mode", { mode }, `mode-${mode}`);
   }
 
   private commitTarget(value: number): void {
-    const id = this.#channel?.entities.target;
     this.#draftTarget = null;
-    if (id === undefined) return;
-    void this.request("number", "set_value", { entity_id: id, value }, "target", (v) => (v.targetC === value ? CONFIRMED : null));
+    void this.request("set_target", { temperature: value }, "target");
   }
 
   private stepTarget(delta: number): void {
@@ -222,7 +214,7 @@ export class NrhaChannelCard extends HTMLElement {
   private openPicker(): void {
     this.#failure = null;
     this.#scheduleDay = null;
-    const offered = this.#channel ? BOOST_MINUTES[this.#channel.channel] : [];
+    const offered = this.#channel ? boostMinutes(this.#channel) : [];
     this.#picker = { temperatureC: null, minutes: offered.length === 1 ? (offered[0] ?? null) : null };
     this.render();
     this.#root.querySelector<HTMLElement>(".picker .chip")?.focus();
@@ -235,27 +227,18 @@ export class NrhaChannelCard extends HTMLElement {
   }
 
   private startBoost(): void {
-    const config = this.#config;
     const picker = this.#picker;
-    if (!config || !picker || picker.minutes === null || this.pickerMissing() !== null) return;
-    const data: Record<string, unknown> = { device_id: config.device_id, minutes: picker.minutes };
+    if (!picker || picker.minutes === null || this.pickerMissing() !== null) return;
     this.#picker = null;
-    if (this.#channel?.channel === "heating") {
-      // The node answers a heating boost by this id once the receiver has kept its setpoint.
-      const watch = new RequestWatch(newRequestId());
-      data["temperature"] = picker.temperatureC;
-      data["request_id"] = watch.requestId;
-      void this.request(DOMAIN, "boost", data, "boost", (v) => watch.answer(v.lastRequest), ANSWER_MS);
-    } else {
-      // The node takes a hot water boost as bare minutes, with no id to answer by (node 8.2).
-      void this.request(DOMAIN, "boost", data, "boost", (v) => (v.boost ? CONFIRMED : null));
-    }
+    // The node confirms a boost once the receiver has kept its setpoint and length.
+    void this.request("boost", this.#channel?.channel === "heating"
+      ? { minutes: picker.minutes, temperature: picker.temperatureC }
+      : { minutes: picker.minutes }, "boost");
     this.el(".act").focus();
   }
 
   private endBoost(): void {
-    const config = this.#config;
-    if (config) void this.request(DOMAIN, "end_boost", { device_id: config.device_id }, "boost", (v) => (v.boost ? null : CONFIRMED));
+    void this.request("end_boost", {}, "boost");
   }
 
   // ---------- schedule panel ----------
@@ -325,7 +308,7 @@ export class NrhaChannelCard extends HTMLElement {
       <div class="chips" role="radiogroup" aria-labelledby="pt">${BOOST_TEMPERATURES.map((t) => `<button class="chip temp" role="radio" aria-checked="false" data-t="${t}">${t} °C</button>`).join("")}</div>`
         : ""}
       <div class="plabel" id="pd">${heating ? "For" : "Boost for"}</div>
-      <div class="chips" role="radiogroup" aria-labelledby="pd">${BOOST_MINUTES[channel.channel].map((m) => `<button class="chip dur" role="radio" aria-checked="false" data-m="${m}">${formatDuration(m)}</button>`).join("")}</div>
+      <div class="chips" role="radiogroup" aria-labelledby="pd">${boostMinutes(channel).map((m) => `<button class="chip dur" role="radio" aria-checked="false" data-m="${m}">${formatDuration(m)}</button>`).join("")}</div>
       <div class="pactions"><button class="btn cancel">Cancel</button><button class="btn primary start"></button></div>
     </div>
     ${schedule

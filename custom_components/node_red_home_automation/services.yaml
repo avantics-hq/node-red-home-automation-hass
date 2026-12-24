@@ -1,6 +1,6 @@
 boost:
   fields:
-    device_id:
+    device_id: &device
       required: true
       selector:
         device:
@@ -20,14 +20,35 @@ boost:
           max: 32
           step: 0.5
           unit_of_measurement: °C
-    request_id:
+    request_id: &request_id
       advanced: true
       selector:
         text:
 end_boost:
   fields:
-    device_id:
+    device_id: *device
+    request_id: *request_id
+set_mode:
+  fields:
+    device_id: *device
+    mode:
       required: true
       selector:
-        device:
-          integration: mqtt
+        select:
+          options:
+            - auto
+            - heat
+            - "off"
+    request_id: *request_id
+set_target:
+  fields:
+    device_id: *device
+    temperature:
+      required: true
+      selector:
+        number:
+          min: 5
+          max: 32
+          step: 0.5
+          unit_of_measurement: °C
+    request_id: *request_id

@@ -1,12 +1,14 @@
 // Card styles. Colours come from Home Assistant theme variables with fallbacks (R11).
 
-export const STYLE = `
+/** What every card shares: theme variables, the five regions' frame, the header dot, the status line and focus. */
+export const BASE_STYLE = `
 :host{display:block;height:100%;
   --nrha-fg:var(--primary-text-color,#212121);--nrha-muted:var(--secondary-text-color,#727272);
   --nrha-bg:var(--ha-card-background,var(--card-background-color,#fff));--nrha-line:var(--divider-color,rgba(0,0,0,.12));
   --nrha-ctl:rgba(127,127,127,.14);--nrha-schedule:var(--state-climate-auto-color,#4caf50);
   --nrha-heat:var(--state-climate-heat-color,#ff8100);--nrha-boost:#e64a19;--nrha-off:var(--state-climate-off-color,#8a8a8a);
-  --nrha-water:#2196f3;--nrha-warn:var(--warning-color,#f9a825);--nrha-error:var(--error-color,#db4437);--nrha-focus:var(--primary-color,#03a9f4)}
+  --nrha-water:#2196f3;--nrha-ok:var(--success-color,#4caf50);--nrha-warn:var(--warning-color,#f9a825);--nrha-error:var(--error-color,#db4437);
+  --nrha-focus:var(--primary-color,#03a9f4)}
 *{box-sizing:border-box}
 .card{height:100%;min-height:488px;display:flex;flex-direction:column;background:var(--nrha-bg);color:var(--nrha-fg);
   border-radius:var(--ha-card-border-radius,12px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--nrha-line));
@@ -14,11 +16,29 @@ export const STYLE = `
 .header{flex:none;height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px}
 .name{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .health{flex:none;width:24px;height:24px;display:grid;place-items:center;margin-left:auto}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--nrha-schedule)}
-.health.warn .dot{background:var(--nrha-warn)}.health.fail .dot{background:var(--nrha-error)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--nrha-ok);flex:none}
+.warn>.dot,.dot.warn{background:var(--nrha-warn)}.fail>.dot,.dot.fail{background:var(--nrha-error)}.dot.none{background:var(--nrha-off)}
 .header.with-button{padding-right:4px}
 .iconbtn{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--nrha-fg);display:grid;place-items:center;cursor:pointer;padding:0}
 .iconbtn.open{background:var(--nrha-ctl)}.iconbtn:disabled{opacity:.38;cursor:default}
+.stage{flex:1 0 262px;position:relative}
+.status{flex:none;margin:0 12px 10px;height:44px;border-radius:10px;background:var(--nrha-ctl);padding:4px 10px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px}
+.status.warn{background:color-mix(in srgb,var(--nrha-warn) 22%,transparent)}
+.status.fail{background:color-mix(in srgb,var(--nrha-error) 18%,transparent)}
+.stext{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stext b{font-weight:600}
+.controls{flex:none;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.icon{width:20px;height:20px;fill:currentColor;flex:none}
+button:focus-visible,.chip:focus-visible{outline:2px solid var(--nrha-focus);outline-offset:2px}
+.pending::before{content:"";position:absolute;right:10px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;
+  border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+`;
+
+/** The heating and hot water channel card. */
+export const STYLE = `${BASE_STYLE}
 .sched .icon+.icon,.sched.open .icon:first-child{display:none}.sched.open .icon+.icon{display:block}
 .schedule{position:absolute;inset:6px 12px;border-radius:12px;background:var(--nrha-ctl);padding:8px 6px;display:flex;flex-direction:column;gap:8px}
 .schedule[hidden],.schedule [hidden]{display:none}
@@ -36,7 +56,6 @@ export const STYLE = `
 .change .t{width:44px;color:var(--nrha-muted)}.change .sw{width:10px;height:10px;border-radius:3px;flex:none}
 .change.current{background:var(--nrha-bg);font-weight:600}.change .tag{margin-left:auto;font-size:12px;color:var(--nrha-muted);font-weight:400}
 .snote{margin:auto;padding:0 12px;text-align:center;font-size:14px;line-height:20px;color:var(--nrha-muted)}
-.stage{flex:1 0 262px;position:relative}
 .gauge{position:absolute;left:50%;top:calc(50% - 131px);width:250px;height:250px;transform:translateX(-50%);touch-action:none}
 .gauge svg{display:block;width:100%;height:100%;overflow:visible}
 .track{fill:none;stroke:var(--nrha-ctl);stroke-width:18;stroke-linecap:round}
@@ -67,14 +86,9 @@ export const STYLE = `
 .pactions{display:flex;gap:8px;margin-top:auto}
 .btn{flex:1;height:40px;border-radius:10px;font:inherit;font-size:14px;cursor:pointer;border:1px solid var(--nrha-line);background:none;color:var(--nrha-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
 .btn.primary{background:var(--nrha-boost);border-color:var(--nrha-boost);color:#fff}.btn:disabled{opacity:.42;cursor:default}
-.status{flex:none;margin:0 12px 10px;height:44px;border-radius:10px;background:var(--nrha-ctl);padding:4px 10px;display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px}
-.status.warn{background:color-mix(in srgb,var(--nrha-warn) 22%,transparent)}
-.stext{flex:1;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.stext b{font-weight:600}
 .end{flex:none;height:28px;border-radius:14px;border:1px solid var(--nrha-line);background:var(--nrha-bg);color:var(--nrha-fg);font:inherit;font-size:12px;padding:0 10px;cursor:pointer;position:relative}
 .end::after{content:"";position:absolute;inset:-6px -2px}
 .end[hidden]{display:none}
-.controls{flex:none;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
 .modes{height:42px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--nrha-ctl);border-radius:12px;overflow:hidden}
 .mode{border:0;background:none;color:var(--nrha-fg);display:flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:13px;cursor:pointer;border-radius:11px;position:relative}
 .mode[aria-checked=true]{color:#fff}.mode[aria-checked=true].schedule{background:var(--nrha-schedule)}
@@ -84,11 +98,4 @@ export const STYLE = `
 .mode:disabled,.act:disabled{opacity:.45;cursor:default}
 .act{height:42px;border-radius:12px;border:0;background:var(--nrha-ctl);color:var(--nrha-fg);display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:14px;cursor:pointer;font-variant-numeric:tabular-nums;position:relative}
 .act.running{background:var(--nrha-boost);color:#fff}
-.icon{width:20px;height:20px;fill:currentColor;flex:none}
-button:focus-visible,.chip:focus-visible{outline:2px solid var(--nrha-focus);outline-offset:2px}
-.pending::before{content:"";position:absolute;right:10px;top:50%;width:14px;height:14px;margin-top:-7px;border-radius:50%;
-  border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 `;

@@ -9,7 +9,7 @@ import probatio
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 
 from .channel import NodeDevice, derive_base_topic, node_devices, valid_base_topic
-from .const import CONF_BASE_TOPIC, CONF_CHANNEL, CONF_DEVICE_ID, CONF_NODE_IDENTIFIER, DOMAIN
+from .const import CHANNEL_THEATRE, CONF_BASE_TOPIC, CONF_CHANNEL, CONF_DEVICE_ID, CONF_NODE_IDENTIFIER, DOMAIN
 
 
 class NodeRedHomeAutomationConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -30,6 +30,8 @@ class NodeRedHomeAutomationConfigFlow(ConfigFlow, domain=DOMAIN):
             self._device = available[user_input[CONF_DEVICE_ID]]
             await self.async_set_unique_id(self._device.node_identifier)
             self._abort_if_unique_id_configured()
+            if self._device.channel == CHANNEL_THEATRE:
+                return self._create(None)
             base = derive_base_topic(self.hass, self._device.device_id, self._device.node_identifier, self._device.channel)
             if base is None:
                 return await self.async_step_topic()
@@ -56,14 +58,14 @@ class NodeRedHomeAutomationConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"device": self._device.name},
         )
 
-    def _create(self, base_topic: str) -> ConfigFlowResult:
+    def _create(self, base_topic: str | None) -> ConfigFlowResult:
+        """A channel entry; a theatre has no base topic, since its card uses the node's activity select."""
         assert self._device is not None
-        return self.async_create_entry(
-            title=self._device.name,
-            data={
-                CONF_DEVICE_ID: self._device.device_id,
-                CONF_NODE_IDENTIFIER: self._device.node_identifier,
-                CONF_CHANNEL: self._device.channel,
-                CONF_BASE_TOPIC: base_topic,
-            },
-        )
+        data = {
+            CONF_DEVICE_ID: self._device.device_id,
+            CONF_NODE_IDENTIFIER: self._device.node_identifier,
+            CONF_CHANNEL: self._device.channel,
+        }
+        if base_topic is not None:
+            data[CONF_BASE_TOPIC] = base_topic
+        return self.async_create_entry(title=self._device.name, data=data)

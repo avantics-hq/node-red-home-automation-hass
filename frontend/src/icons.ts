@@ -8,6 +8,8 @@ export const ICONS = {
   boost: "M14 3c3-1 5-1 7 0 1 2 1 4 0 7-1 3-4 6-8 8l-7-7c2-4 5-7 8-8Zm2.5 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM5 12l-3 2v4l4-2 2 2-2 4h4l2-3-7-7Z",
   week: "M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2ZM5 9v10h14V9H5Zm2 2h4v2H7v-2Zm6 0h4v2h-4v-2Zm-6 4h4v2H7v-2Zm6 0h4v2h-4v-2Z",
   close: "m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z",
+  tv: "M3 5h18v12H3V5Zm2 2v8h14V7H5Zm3 12h8v2H8v-2Z",
+  projector: "M2 8h20v9H2V8Zm2 2v5h10v-5H4Zm13 .5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
 } as const;
 
 export type IconName = keyof typeof ICONS;
