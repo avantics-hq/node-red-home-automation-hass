@@ -59,7 +59,8 @@ button:focus-visible,.chip:focus-visible{outline:2px solid var(--nrha-focus);out
 .handle-ring{fill:none;stroke:var(--nrha-focus);stroke-width:3;opacity:0}
 .gauge:focus-within .handle-ring{opacity:1}
 .hit{fill:none;stroke:transparent;stroke-width:44;pointer-events:stroke;cursor:pointer}
-.centre{position:absolute;inset:0 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
+/* The readout hangs from a fixed line, so every channel's reading sits at one height however many lines follow it. */
+.centre{position:absolute;top:calc(50% - 72px);left:0;right:0;display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}
 .action{font-size:14px;font-weight:600;color:var(--nrha-muted);height:20px}
 .action.on{color:var(--nrha-heat)}.action.boost{color:var(--nrha-boost)}
 .big{font-size:68px;line-height:68px;height:68px;letter-spacing:-2px;font-variant-numeric:tabular-nums;font-weight:400}

@@ -229,6 +229,29 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
   }
 }
 
+describe("readout", () => {
+  it("puts the heating and hot water readings at the same height, with hot water's extra line clear of the text below", async () => {
+    for (const width of [320, 600]) {
+      const measure = async (kind: Kind, states: StateMap) => {
+        const page = await open(kind, width, states);
+        const at = await page.evaluate(() => {
+          const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
+          const stage = root.querySelector(".stage")!.getBoundingClientRect();
+          const ready = root.querySelector(".readyline")?.getBoundingClientRect();
+          const below = root.querySelector(".readiness")?.getBoundingClientRect();
+          return { bigTop: root.querySelector(".big")!.getBoundingClientRect().top - stage.top, clear: ready && below ? ready.bottom <= below.top : null };
+        });
+        await page.close();
+        return at;
+      };
+      const heating = await measure("heating", HEATING["heat"]!);
+      const water = await measure("hot_water", HOT_WATER["ready"]!);
+      assert.equal(water.bigTop, heating.bigTop, `${width} px: the readings sit at different heights`);
+      assert.equal(water.clear, true, `${width} px: the readiness line runs into the text below it`);
+    }
+  });
+});
+
 describe("boost picker", () => {
   it("sends a heating boost only once both a temperature and a duration are chosen", async () => {
     const page = await open("heating", 390, HEATING["schedule"]!);
