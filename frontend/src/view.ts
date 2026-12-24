@@ -176,7 +176,8 @@ export function statusOf(view: ChannelView, ctx: StatusContext): Status {
   }
   switch (view.mode) {
     case "auto":
-      if (!view.heating) return plain("Schedule", ` on${next}`);
+      // "Schedule", not "Schedule on": in Auto the hot water may be off by schedule.
+      if (!view.heating) return plain("Schedule", next);
       return view.targetC === null ? plain("Off by schedule", next) : plain("Schedule", ` ${degrees(view.targetC)}${next}`);
     case "heat":
       return plain(

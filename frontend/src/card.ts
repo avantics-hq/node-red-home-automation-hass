@@ -12,8 +12,9 @@ import { boostBlocked, boostMissing, overriding, readChannel, statusOf, type Cha
 
 const PENDING_MS = 15_000;
 const COMMIT_MS = 700;
-// Hot water starts at an hour: the node refuses less, as the receiver turns a shorter boost into 60 minutes.
-const BOOST_MINUTES = { heating: [30, 60, 90, 120], hot_water: [60, 90, 120, 180] } as const;
+// This receiver boosts hot water for exactly an hour: it turned 30, 90 and 120 minutes into 60
+// (ansible-home #112), and the node refuses less. One choice, so the picker starts with it chosen.
+const BOOST_MINUTES: Readonly<Record<ChannelInfo["channel"], readonly number[]>> = { heating: [30, 60, 90, 120], hot_water: [60] };
 const BOOST_TEMPERATURES = [20, 21, 22, 23] as const;
 
 export interface CardConfig {
@@ -203,7 +204,8 @@ export class NrhaChannelCard extends HTMLElement {
 
   private openPicker(): void {
     this.#failure = null;
-    this.#picker = { temperatureC: null, minutes: null };
+    const offered = this.#channel ? BOOST_MINUTES[this.#channel.channel] : [];
+    this.#picker = { temperatureC: null, minutes: offered.length === 1 ? (offered[0] ?? null) : null };
     this.render();
     this.#root.querySelector<HTMLElement>(".picker .chip")?.focus();
   }

@@ -221,13 +221,13 @@ describe("boost picker", () => {
     await page.close();
   });
 
-  it("offers hot water an hour or more and sends a duration only", async () => {
+  it("offers hot water its one hour, already chosen, and sends a duration only", async () => {
     const page = await open("hot_water", 390, HOT_WATER["ready"]!);
     await shadowClick(page, ".act");
     const offered = await page.evaluate(() => [...document.querySelector("nrha-channel-card")!.shadowRoot!
-      .querySelectorAll<HTMLElement>(".chip.dur")].map((chip) => Number(chip.dataset["m"])));
-    assert.ok(offered.every((m) => m >= 60), `hot water offers ${offered.join(", ")} min; the node refuses under 60`);
-    await shadowClick(page, ".chip.dur[data-m='60']");
+      .querySelectorAll<HTMLElement>(".chip.dur")].map((chip) => `${chip.dataset["m"]}:${chip.getAttribute("aria-checked")}`));
+    assert.deepEqual(offered, ["60:true"], "the receiver boosts hot water for exactly an hour");
+    assert.deepEqual(await shadowState(page, ".start"), { disabled: false, text: "Start 1 h", hidden: false });
     await shadowClick(page, ".start");
     assert.deepEqual(await page.evaluate("window.calls"), [
       { domain: "node_red_home_automation", service: "boost", data: { device_id: "dev", minutes: 60 } },
