@@ -44,25 +44,26 @@ export class NrhaChannelCard extends HTMLElement {
     return { device_id: "" };
   }
 
-  private readonly root: ShadowRoot;
-  private config: CardConfig | null = null;
-  private hassObj: HomeAssistant | null = null;
-  private channel: ChannelInfo | null = null;
-  private resolving = false;
-  private resolveError: string | null = null;
-  private built = false;
-  private preview: number | null = null;
-  private dragPointer: number | null = null;
-  private dialDisabled = true;
-  private pending: Pending | null = null;
-  private failure: string | null = null;
-  private picker: Picker | null = null;
-  private commitTimer: number | undefined;
-  private clock: number | undefined;
+  readonly #root: ShadowRoot;
+  #config: CardConfig | null = null;
+  #hassObj: HomeAssistant | null = null;
+  #channel: ChannelInfo | null = null;
+  #resolving = false;
+  #resolveError: string | null = null;
+  #built = false;
+  /** A target chosen on the dial or steppers but not yet confirmed by the node. */
+  #draftTarget: number | null = null;
+  #dragPointer: number | null = null;
+  #dialDisabled = true;
+  #pending: Pending | null = null;
+  #failure: string | null = null;
+  #picker: Picker | null = null;
+  #commitTimer: number | undefined;
+  #clock: number | undefined;
 
   constructor() {
     super();
-    this.root = this.attachShadow({ mode: "open" });
+    this.#root = this.attachShadow({ mode: "open" });
   }
 
   setConfig(config: CardConfig): void {
@@ -72,18 +73,18 @@ export class NrhaChannelCard extends HTMLElement {
     if (config.ready_temperature !== undefined && !(typeof config.ready_temperature === "number" && config.ready_temperature > 0)) {
       throw new Error("ready_temperature must be a temperature in °C");
     }
-    if (this.config && this.config.device_id !== config.device_id) {
-      this.channel = null;
-      this.resolveError = null;
-      this.built = false;
+    if (this.#config && this.#config.device_id !== config.device_id) {
+      this.#channel = null;
+      this.#resolveError = null;
+      this.#built = false;
     }
-    this.config = config;
+    this.#config = config;
     this.render();
   }
 
   set hass(hass: HomeAssistant) {
-    this.hassObj = hass;
-    if (!this.channel && !this.resolving && this.resolveError === null) void this.resolve();
+    this.#hassObj = hass;
+    if (!this.#channel && !this.#resolving && this.#resolveError === null) void this.resolve();
     this.settlePending();
     this.render();
   }
@@ -97,134 +98,134 @@ export class NrhaChannelCard extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this.clock = window.setInterval(() => { this.render(); }, 30_000);
+    this.#clock = window.setInterval(() => { this.render(); }, 30_000);
   }
 
   disconnectedCallback(): void {
-    window.clearInterval(this.clock);
+    window.clearInterval(this.#clock);
   }
 
   // ---------- data ----------
 
   private async resolve(): Promise<void> {
-    const hass = this.hassObj;
-    const config = this.config;
+    const hass = this.#hassObj;
+    const config = this.#config;
     if (!hass || !config) return;
-    this.resolving = true;
+    this.#resolving = true;
     try {
       const result = await hass.callWS<ChannelsResult>({ type: WS_CHANNELS });
       const channel = result.channels.find((c) => c.device_id === config.device_id);
       if (!channel) throw new Error("This channel isn't set up in the Node-RED Home Automation integration");
-      this.channel = channel;
-      this.built = false;
+      this.#channel = channel;
+      this.#built = false;
     } catch (error) {
-      this.resolveError = error instanceof Error ? error.message : String(error);
+      this.#resolveError = error instanceof Error ? error.message : String(error);
     } finally {
-      this.resolving = false;
+      this.#resolving = false;
       this.render();
     }
   }
 
   private view(): ChannelView | null {
-    return this.hassObj && this.channel ? readChannel(this.channel, this.hassObj.states) : null;
+    return this.#hassObj && this.#channel ? readChannel(this.#channel, this.#hassObj.states) : null;
   }
 
   private language(): string {
-    return this.hassObj?.locale?.language ?? this.hassObj?.language ?? "en";
+    return this.#hassObj?.locale?.language ?? this.#hassObj?.language ?? "en";
   }
 
   // ---------- requests (R2, R6) ----------
 
   private settlePending(): void {
     const view = this.view();
-    if (this.pending && view && this.pending.settled(view)) {
-      window.clearTimeout(this.pending.timer);
-      this.pending = null;
+    if (this.#pending && view && this.#pending.settled(view)) {
+      window.clearTimeout(this.#pending.timer);
+      this.#pending = null;
     }
   }
 
   private async request(domain: string, service: string, data: Record<string, unknown>, key: string, settled: Pending["settled"]): Promise<void> {
-    const hass = this.hassObj;
-    if (!hass || this.pending) return;
-    this.failure = null;
+    const hass = this.#hassObj;
+    if (!hass || this.#pending) return;
+    this.#failure = null;
     const timer = window.setTimeout(() => {
-      this.pending = null;
-      this.failure = "the node didn't confirm the change; check the receiver";
+      this.#pending = null;
+      this.#failure = "the node didn't confirm the change; check the receiver";
       this.render();
     }, PENDING_MS);
-    this.pending = { key, settled, timer };
+    this.#pending = { key, settled, timer };
     this.render();
     try {
       await hass.callService(domain, service, data);
     } catch (error) {
       window.clearTimeout(timer);
       this.dropPending(timer);
-      this.failure = error instanceof Error ? error.message : String(error);
+      this.#failure = error instanceof Error ? error.message : String(error);
       this.render();
     }
   }
 
   /** Forget a request, unless a later one has replaced it meanwhile. */
   private dropPending(timer: number): void {
-    if (this.pending?.timer === timer) this.pending = null;
+    if (this.#pending?.timer === timer) this.#pending = null;
   }
 
   private setMode(mode: Mode): void {
-    const id = this.channel?.entities.mode_control;
+    const id = this.#channel?.entities.mode_control;
     if (id === undefined) return;
     void this.request("select", "select_option", { entity_id: id, option: mode }, `mode-${mode}`, (v) => v.mode === mode);
   }
 
   private commitTarget(value: number): void {
-    const id = this.channel?.entities.target;
-    this.preview = null;
+    const id = this.#channel?.entities.target;
+    this.#draftTarget = null;
     if (id === undefined) return;
     void this.request("number", "set_value", { entity_id: id, value }, "target", (v) => v.targetC === value);
   }
 
   private stepTarget(delta: number): void {
-    const base = this.preview ?? this.view()?.targetC ?? null;
-    if (base === null || this.dialDisabled) return;
+    const base = this.#draftTarget ?? this.view()?.targetC ?? null;
+    if (base === null || this.#dialDisabled) return;
     const next = stepWithin(base, delta, TARGET_RANGE);
-    this.preview = next;
+    this.#draftTarget = next;
     this.render();
-    window.clearTimeout(this.commitTimer);
-    this.commitTimer = window.setTimeout(() => { this.commitTarget(next); }, COMMIT_MS);
+    window.clearTimeout(this.#commitTimer);
+    this.#commitTimer = window.setTimeout(() => { this.commitTarget(next); }, COMMIT_MS);
   }
 
   // ---------- boost picker (R3, R7) ----------
 
   private pickerMissing(): string | null | undefined {
-    if (!this.picker || !this.channel) return undefined;
-    return boostMissing(this.channel.channel === "heating", this.picker.temperatureC, this.picker.minutes);
+    if (!this.#picker || !this.#channel) return undefined;
+    return boostMissing(this.#channel.channel === "heating", this.#picker.temperatureC, this.#picker.minutes);
   }
 
   private openPicker(): void {
-    this.failure = null;
-    this.picker = { temperatureC: null, minutes: null };
+    this.#failure = null;
+    this.#picker = { temperatureC: null, minutes: null };
     this.render();
-    this.root.querySelector<HTMLElement>(".picker .chip")?.focus();
+    this.#root.querySelector<HTMLElement>(".picker .chip")?.focus();
   }
 
   private closePicker(): void {
-    this.picker = null;
+    this.#picker = null;
     this.render();
     this.el(".act").focus();
   }
 
   private startBoost(): void {
-    const config = this.config;
-    const picker = this.picker;
+    const config = this.#config;
+    const picker = this.#picker;
     if (!config || !picker || picker.minutes === null || this.pickerMissing() !== null) return;
     const data: Record<string, unknown> = { device_id: config.device_id, minutes: picker.minutes };
-    if (this.channel?.channel === "heating") data["temperature"] = picker.temperatureC;
-    this.picker = null;
+    if (this.#channel?.channel === "heating") data["temperature"] = picker.temperatureC;
+    this.#picker = null;
     void this.request(DOMAIN, "boost", data, "boost", (v) => v.boost);
     this.el(".act").focus();
   }
 
   private endBoost(): void {
-    const config = this.config;
+    const config = this.#config;
     if (config) void this.request(DOMAIN, "end_boost", { device_id: config.device_id }, "boost", (v) => !v.boost);
   }
 
@@ -234,7 +235,7 @@ export class NrhaChannelCard extends HTMLElement {
   private el(selector: string): HTMLElement;
   private el<T extends Element>(selector: string, kind: abstract new () => T): T;
   private el(selector: string, kind: abstract new () => Element = HTMLElement): Element {
-    const found = this.root.querySelector(selector);
+    const found = this.#root.querySelector(selector);
     if (!(found instanceof kind)) throw new Error(`nrha-channel-card: missing ${selector}`);
     return found;
   }
@@ -243,7 +244,7 @@ export class NrhaChannelCard extends HTMLElement {
     const heating = channel.channel === "heating";
     const labels = heating ? ["Schedule", "Heat", "Off"] : ["Schedule", "On", "Off"];
     const track = arcPath(0, 1);
-    this.root.innerHTML = `<style>${STYLE}</style>
+    this.#root.innerHTML = `<style>${STYLE}</style>
 <div class="card" part="card">
   <div class="header"><span class="name"></span><span class="health"><span class="dot"></span><span class="age"></span></span></div>
   <div class="stage">
@@ -284,17 +285,17 @@ export class NrhaChannelCard extends HTMLElement {
   </div>
 </div>`;
     this.wire(heating);
-    this.built = true;
+    this.#built = true;
   }
 
   private wire(heating: boolean): void {
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".mode")) {
+    for (const button of this.#root.querySelectorAll<HTMLButtonElement>(".mode")) {
       button.addEventListener("click", () => { this.setMode(button.dataset["mode"] as Mode); });
     }
     this.el(".modes").addEventListener("keydown", (event) => { this.modeKeys(event); });
     this.el(".act").addEventListener("click", () => {
       if (this.view()?.boost) this.endBoost();
-      else if (this.picker) this.closePicker();
+      else if (this.#picker) this.closePicker();
       else this.openPicker();
     });
     this.el(".end").addEventListener("click", () => {
@@ -304,16 +305,16 @@ export class NrhaChannelCard extends HTMLElement {
     this.el(".cancel").addEventListener("click", () => { this.closePicker(); });
     this.el(".start").addEventListener("click", () => { this.startBoost(); });
     this.el(".picker").addEventListener("keydown", (event) => { if (event.key === "Escape") this.closePicker(); });
-    for (const chip of this.root.querySelectorAll<HTMLButtonElement>(".chip.dur")) {
-      chip.addEventListener("click", () => { if (this.picker) { this.picker.minutes = Number(chip.dataset["m"]); this.render(); } });
+    for (const chip of this.#root.querySelectorAll<HTMLButtonElement>(".chip.dur")) {
+      chip.addEventListener("click", () => { if (this.#picker) { this.#picker.minutes = Number(chip.dataset["m"]); this.render(); } });
     }
-    for (const chip of this.root.querySelectorAll<HTMLButtonElement>(".chip.temp")) {
-      chip.addEventListener("click", () => { if (this.picker) { this.picker.temperatureC = Number(chip.dataset["t"]); this.render(); } });
+    for (const chip of this.#root.querySelectorAll<HTMLButtonElement>(".chip.temp")) {
+      chip.addEventListener("click", () => { if (this.#picker) { this.#picker.temperatureC = Number(chip.dataset["t"]); this.render(); } });
     }
     if (!heating) return;
     const stepPicker = (delta: number): void => {
-      if (this.picker?.temperatureC == null) return;
-      this.picker.temperatureC = stepWithin(this.picker.temperatureC, delta, TARGET_RANGE);
+      if (this.#picker?.temperatureC == null) return;
+      this.#picker.temperatureC = stepWithin(this.#picker.temperatureC, delta, TARGET_RANGE);
       this.render();
     };
     this.el(".pminus").addEventListener("click", () => { stepPicker(-0.5); });
@@ -324,8 +325,8 @@ export class NrhaChannelCard extends HTMLElement {
   }
 
   private modeKeys(event: KeyboardEvent): void {
-    const buttons = [...this.root.querySelectorAll<HTMLButtonElement>(".mode")];
-    const index = buttons.indexOf(this.root.activeElement as HTMLButtonElement);
+    const buttons = [...this.#root.querySelectorAll<HTMLButtonElement>(".mode")];
+    const index = buttons.indexOf(this.#root.activeElement as HTMLButtonElement);
     const delta = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[event.key];
     if (index < 0 || delta === undefined) return;
     event.preventDefault();
@@ -341,25 +342,25 @@ export class NrhaChannelCard extends HTMLElement {
     };
     svg.addEventListener("pointerdown", (event) => {
       const target = event.target as Element;
-      if (this.dialDisabled || !(target.classList.contains("handle") || target.classList.contains("hit"))) return;
+      if (this.#dialDisabled || !(target.classList.contains("handle") || target.classList.contains("hit"))) return;
       event.preventDefault();
       svg.setPointerCapture(event.pointerId);
-      this.dragPointer = event.pointerId;
-      this.preview = valueAt(event);
+      this.#dragPointer = event.pointerId;
+      this.#draftTarget = valueAt(event);
       handle.focus({ preventScroll: true });
       this.render();
     });
     svg.addEventListener("pointermove", (event) => {
-      if (this.dragPointer !== event.pointerId) return;
-      this.preview = valueAt(event);
+      if (this.#dragPointer !== event.pointerId) return;
+      this.#draftTarget = valueAt(event);
       this.render();
     });
     const release = (event: PointerEvent): void => {
-      if (this.dragPointer !== event.pointerId) return;
-      this.dragPointer = null;
-      const chosen = this.preview;
+      if (this.#dragPointer !== event.pointerId) return;
+      this.#dragPointer = null;
+      const chosen = this.#draftTarget;
       if (chosen !== null && chosen !== this.view()?.targetC) this.commitTarget(chosen);
-      else this.preview = null;
+      else this.#draftTarget = null;
       this.render();
     };
     svg.addEventListener("pointerup", release);
@@ -368,7 +369,7 @@ export class NrhaChannelCard extends HTMLElement {
       const delta = ({ ArrowUp: 0.5, ArrowRight: 0.5, ArrowDown: -0.5, ArrowLeft: -0.5, PageUp: 1, PageDown: -1 } as Record<string, number>)[event.key];
       if (event.key === "Home" || event.key === "End") {
         event.preventDefault();
-        const current = this.preview ?? this.view()?.targetC ?? TARGET_RANGE.min;
+        const current = this.#draftTarget ?? this.view()?.targetC ?? TARGET_RANGE.min;
         this.stepTarget((event.key === "Home" ? TARGET_RANGE.min : TARGET_RANGE.max) - current);
         return;
       }
@@ -381,14 +382,14 @@ export class NrhaChannelCard extends HTMLElement {
   // ---------- render ----------
 
   private render(): void {
-    const config = this.config;
+    const config = this.#config;
     if (!config) return;
-    if (!this.hassObj || !this.channel) {
+    if (!this.#hassObj || !this.#channel) {
       this.renderPlaceholder(config);
       return;
     }
-    if (!this.built) this.build(this.channel);
-    const view = readChannel(this.channel, this.hassObj.states);
+    if (!this.#built) this.build(this.#channel);
+    const view = readChannel(this.#channel, this.#hassObj.states);
     const now = new Date();
     this.renderHeader(config, view, now);
     if (view.heating) this.renderDial(view);
@@ -401,7 +402,7 @@ export class NrhaChannelCard extends HTMLElement {
   private renderHeader(config: CardConfig, view: ChannelView, now: Date): void {
     const name = this.el(".name");
     name.hidden = config.show_name === false;
-    name.textContent = config.name ?? this.channel?.title ?? "";
+    name.textContent = config.name ?? this.#channel?.title ?? "";
     this.el(".dot").className = `dot${view.stale || view.unavailable ? " warn" : view.lastReported ? "" : " none"}`;
     this.el(".age").textContent = view.lastReported ? `Reported ${formatAge(view.lastReported, now)}` : "No report yet";
   }
@@ -434,8 +435,8 @@ export class NrhaChannelCard extends HTMLElement {
 
   private renderDial(view: ChannelView): void {
     const off = view.mode === "off" || view.unavailable;
-    const shown = this.preview ?? view.targetC;
-    this.dialDisabled = off || shown === null || this.picker !== null;
+    const shown = this.#draftTarget ?? view.targetC;
+    this.#dialDisabled = off || shown === null || this.#picker !== null;
     const colour = this.colour(view);
     const fraction = shown === null ? 0 : fractionOf(shown, TARGET_RANGE);
     const value = this.el(".value", SVGElement);
@@ -453,8 +454,8 @@ export class NrhaChannelCard extends HTMLElement {
     handle.style.visibility = shown === null ? "hidden" : "";
     handle.setAttribute("aria-valuenow", shown === null ? "" : String(shown));
     handle.setAttribute("aria-valuetext", shown === null ? "No target" : `${shown.toFixed(1)} degrees`);
-    handle.setAttribute("aria-disabled", String(this.dialDisabled));
-    handle.setAttribute("tabindex", this.dialDisabled ? "-1" : "0");
+    handle.setAttribute("aria-disabled", String(this.#dialDisabled));
+    handle.setAttribute("tabindex", this.#dialDisabled ? "-1" : "0");
     const room = this.el(".room", SVGElement);
     if (view.roomC === null) room.setAttribute("visibility", "hidden");
     else {
@@ -466,7 +467,7 @@ export class NrhaChannelCard extends HTMLElement {
     this.renderAction(view, off ? "Off" : "Target");
     this.renderReadout(shown, view.mode === "auto" && !off ? "Off" : "—");
     this.el(".sub").textContent = `Room ${formatReading(view.roomC)}`;
-    const stepping = this.dialDisabled || this.pending?.key === "target";
+    const stepping = this.#dialDisabled || this.#pending?.key === "target";
     this.el(".minus", HTMLButtonElement).disabled = stepping;
     this.el(".plus", HTMLButtonElement).disabled = stepping;
   }
@@ -506,7 +507,7 @@ export class NrhaChannelCard extends HTMLElement {
   }
 
   private renderPicker(heating: boolean): void {
-    const picker = this.picker;
+    const picker = this.#picker;
     this.el(".picker").hidden = picker === null;
     this.el(".gauge").style.visibility = picker ? "hidden" : "visible";
     this.el(heating ? ".steps" : ".readiness").style.visibility = picker ? "hidden" : "visible";
@@ -518,11 +519,11 @@ export class NrhaChannelCard extends HTMLElement {
       pval.className = `pval${t === null ? " empty" : ""}`;
       this.el(".pminus", HTMLButtonElement).disabled = t === null || t <= TARGET_RANGE.min;
       this.el(".pplus", HTMLButtonElement).disabled = t === null || t >= TARGET_RANGE.max;
-      for (const chip of this.root.querySelectorAll<HTMLButtonElement>(".chip.temp")) {
+      for (const chip of this.#root.querySelectorAll<HTMLButtonElement>(".chip.temp")) {
         chip.setAttribute("aria-checked", String(Number(chip.dataset["t"]) === t));
       }
     }
-    for (const chip of this.root.querySelectorAll<HTMLButtonElement>(".chip.dur")) {
+    for (const chip of this.#root.querySelectorAll<HTMLButtonElement>(".chip.dur")) {
       chip.setAttribute("aria-checked", String(Number(chip.dataset["m"]) === picker.minutes));
     }
     const missing = this.pickerMissing() ?? null;
@@ -538,7 +539,7 @@ export class NrhaChannelCard extends HTMLElement {
     const status = statusOf(view, {
       now,
       clock: clockFormatter(this.language()),
-      failure: this.failure,
+      failure: this.#failure,
       pickerMissing: this.pickerMissing(),
     });
     this.el(".lead").textContent = status.lead;
@@ -555,34 +556,34 @@ export class NrhaChannelCard extends HTMLElement {
 
   private renderControls(view: ChannelView): void {
     const under = overriding(view);
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>(".mode")) {
+    for (const button of this.#root.querySelectorAll<HTMLButtonElement>(".mode")) {
       const mode = button.dataset["mode"];
       const selected = view.mode === mode;
       button.setAttribute("aria-checked", String(selected && !under));
       button.classList.toggle("underlying", selected && under);
-      button.classList.toggle("pending", this.pending?.key === `mode-${mode ?? ""}`);
-      button.disabled = view.unavailable || this.picker !== null;
+      button.classList.toggle("pending", this.#pending?.key === `mode-${mode ?? ""}`);
+      button.disabled = view.unavailable || this.#picker !== null;
       button.tabIndex = selected || (view.mode === null && mode === "auto") ? 0 : -1;
       button.setAttribute("aria-description",
-        view.unavailable ? "Unavailable: the channel isn't reporting" : this.picker ? "Close the boost picker first" : "");
+        view.unavailable ? "Unavailable: the channel isn't reporting" : this.#picker ? "Close the boost picker first" : "");
     }
     const act = this.el(".act", HTMLButtonElement);
     const blocked = boostBlocked(view);
     act.classList.toggle("running", view.boost);
-    act.classList.toggle("pending", this.pending?.key === "boost");
-    act.setAttribute("aria-expanded", String(this.picker !== null));
+    act.classList.toggle("pending", this.#pending?.key === "boost");
+    act.setAttribute("aria-expanded", String(this.#picker !== null));
     act.disabled = blocked !== null;
     act.setAttribute("aria-description", blocked ?? "");
     this.el(".alabel").textContent = view.boost
       ? `End boost${view.boostMinutesLeft !== null ? ` · ${formatDuration(view.boostMinutesLeft)} left` : ""}`
-      : this.picker ? "Close boost" : "Boost";
+      : this.#picker ? "Close boost" : "Boost";
   }
 
   private renderPlaceholder(config: CardConfig): void {
     const title = config.name ?? "Node-RED Home Automation";
-    this.root.innerHTML = `<style>${STYLE}</style><div class="card"><div class="header"><span class="name">${escapeHtml(title)}</span></div>
+    this.#root.innerHTML = `<style>${STYLE}</style><div class="card"><div class="header"><span class="name">${escapeHtml(title)}</span></div>
 <div class="stage placeholder"></div></div>`;
-    this.el(".placeholder").textContent = this.resolveError ?? "Loading…";
-    this.built = false;
+    this.el(".placeholder").textContent = this.#resolveError ?? "Loading…";
+    this.#built = false;
   }
 }

@@ -44,6 +44,9 @@ function harness(kind: Kind, width: number, bundle: string): string {
       callService: async (domain, service, data) => { window.calls.push({ domain, service, data }); } };
   };
   const card = document.createElement("nrha-channel-card");
+  // Home Assistant sets these on every card; a card field of the same name broke the heating dial.
+  card.preview = false;
+  card.layout = "grid";
   card.setConfig({ type: "custom:nrha-channel-card", device_id: "dev", ready_temperature: 55 });
   document.getElementById("host").append(card);
   window.card = card;

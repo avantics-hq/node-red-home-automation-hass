@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,6 @@ from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.loader import async_get_integration
 
 from .channel import channel_summary
 from .const import (
@@ -70,15 +70,23 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _register_card(hass: HomeAssistant) -> None:
-    """Serve the card and load it on every dashboard, versioned to bust caches."""
+    """Serve the card and load it on every dashboard.
+
+    The URL carries a digest of the bundle, so a changed card reaches browsers
+    that cached the old one (it is served with long-lived cache headers).
+    """
     path = Path(__file__).parent / "frontend" / FRONTEND_FILE
     await hass.http.async_register_static_paths([StaticPathConfig(FRONTEND_URL, str(path), cache_headers=True)])
     if "frontend" not in hass.config.components:
         return
     from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
 
-    version = (await async_get_integration(hass, DOMAIN)).version
-    add_extra_js_url(hass, f"{FRONTEND_URL}?v={version}")
+    digest = await hass.async_add_executor_job(_digest, path)
+    add_extra_js_url(hass, f"{FRONTEND_URL}?v={digest}")
+
+
+def _digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
 
 
 @callback
