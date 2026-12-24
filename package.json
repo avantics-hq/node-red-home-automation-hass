@@ -1,0 +1,28 @@
+{
+  "name": "node-red-home-automation-hass-frontend",
+  "private": true,
+  "description": "TypeScript source and checks for the integration's Lovelace card",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node frontend/build.ts",
+    "check:built": "node frontend/build.ts --check",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test:unit": "node --test 'frontend/test/unit/*.test.ts'",
+    "test:browser": "node --test --test-concurrency=1 'frontend/test/browser/*.test.ts'",
+    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run check:built && npm run test:browser"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.10.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "puppeteer-core": "26.3.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

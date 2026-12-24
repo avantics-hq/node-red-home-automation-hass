@@ -1,0 +1,191 @@
+// Translate the node's Home Assistant entities into a neutral view of one
+// channel, and decide what the card says about it. No DOM here: this module is
+// the adapter for Home Assistant's sentinels ("unknown", "unavailable", the
+// node's "None") and the card's domain rules.
+
+import type { ChannelInfo, HassEntity, Role } from "./hass.ts";
+
+export type Mode = "auto" | "heat" | "off";
+export type OverrideKind = "schedule" | "manual" | "hold" | "boost" | "off";
+
+export interface Override {
+  readonly kind: OverrideKind;
+  readonly targetC: number | null;
+  readonly end: Date | null;
+}
+
+export interface ChannelView {
+  readonly heating: boolean;
+  readonly unavailable: boolean;
+  readonly stale: boolean;
+  readonly mode: Mode | null;
+  /** Heating target; null when the node reports none (the schedule's off period). */
+  readonly targetC: number | null;
+  readonly roomC: number | null;
+  readonly cylinderC: number | null;
+  readonly calling: boolean | null;
+  readonly boost: boolean;
+  readonly boostMinutesLeft: number | null;
+  readonly override: Override | null;
+  readonly ready: boolean | null;
+  readonly readyAt: Date | null;
+  readonly nextChange: Date | null;
+  readonly lastReported: Date | null;
+}
+
+const SENTINELS: Readonly<Record<string, true>> = { "": true, unknown: true, unavailable: true, None: true, none: true, null: true };
+
+function known(state: string | undefined): string | null {
+  return state === undefined || SENTINELS[state] === true ? null : state;
+}
+
+export function numberOf(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string" || known(value) === null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function dateOf(value: unknown): Date | null {
+  if (typeof value !== "string" || known(value) === null) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function onOff(state: string | undefined): boolean | null {
+  const s = known(state);
+  return s === "on" ? true : s === "off" ? false : null;
+}
+
+const MODES: Readonly<Record<Mode, true>> = { auto: true, heat: true, off: true };
+const OVERRIDES: Readonly<Record<OverrideKind, true>> = { schedule: true, manual: true, hold: true, boost: true, off: true };
+
+const isMode = (value: string | null): value is Mode => value !== null && Object.hasOwn(MODES, value);
+const isOverride = (value: string | null): value is OverrideKind => value !== null && Object.hasOwn(OVERRIDES, value);
+
+export type States = Readonly<Record<string, HassEntity | undefined>>;
+
+export function readChannel(channel: ChannelInfo, states: States): ChannelView {
+  const entity = (role: Role): HassEntity | undefined => {
+    const id = channel.entities[role];
+    return id === undefined ? undefined : states[id];
+  };
+  const state = (role: Role): string | undefined => entity(role)?.state;
+  const heating = channel.channel === "heating";
+  const modeControl = entity("mode_control");
+  const mode = known(modeControl?.state);
+  const minutes = numberOf(state("boost_minutes_left"));
+  const override = entity("override");
+  const overrideKind = known(override?.state);
+  return {
+    heating,
+    unavailable: modeControl === undefined || modeControl.state === "unavailable",
+    stale: onOff(state("reporting")) === true,
+    mode: isMode(mode) ? mode : null,
+    targetC: heating ? numberOf(state("target")) : null,
+    roomC: heating ? numberOf(state("room_temperature")) : null,
+    cylinderC: heating ? null : numberOf(state("cylinder_temperature")),
+    calling: onOff(state("calling")),
+    boost: onOff(state("boost")) === true,
+    boostMinutesLeft: minutes !== null && minutes > 0 ? Math.round(minutes) : null,
+    override:
+      override !== undefined && isOverride(overrideKind)
+        ? {
+            kind: overrideKind,
+            targetC: numberOf(override.attributes["target"]),
+            end: dateOf(override.attributes["end"]),
+          }
+        : null,
+    ready: onOff(state("ready")),
+    readyAt: dateOf(state("ready_at")),
+    nextChange: dateOf(state("next_schedule_change")),
+    lastReported: dateOf(state("last_reported")),
+  };
+}
+
+/** True when a boost or hold is in charge, so the mode underneath is outlined, not filled. */
+export function overriding(view: ChannelView): boolean {
+  return view.boost || view.override?.kind === "hold" || view.override?.kind === "boost";
+}
+
+/** What the boost picker still needs, in words, or null when it is complete. */
+export function boostMissing(heating: boolean, temperatureC: number | null, minutes: number | null): string | null {
+  const needTemperature = heating && temperatureC === null;
+  const needTime = minutes === null;
+  if (needTemperature && needTime) return "a temperature and a duration";
+  if (needTemperature) return "a temperature";
+  if (needTime) return "a duration";
+  return null;
+}
+
+/** Why Boost can't be pressed now, or null when it can (R4). */
+export function boostBlocked(view: ChannelView): string | null {
+  if (view.boost) return null;
+  if (view.unavailable) return "Boost is unavailable until the channel reports";
+  if (view.mode === "off") return "Boost is unavailable while off";
+  if (view.mode === null) return "Boost is unavailable until the mode is known";
+  return null;
+}
+
+export interface StatusContext {
+  readonly now: Date;
+  readonly clock: (date: Date) => string;
+  readonly failure: string | null;
+  readonly pickerMissing: string | null | undefined;
+}
+
+export interface Status {
+  /** Sentence segments; the first is emphasised. */
+  readonly lead: string;
+  readonly rest: string;
+  readonly warn: boolean;
+  /** The override the status line's End control ends, when there is one. */
+  readonly endable: "boost" | "hold" | null;
+}
+
+const degrees = (c: number): string => (Number.isInteger(c) ? `${c} °C` : `${c.toFixed(1)} °C`);
+
+/** The status line: what is in charge and until when (R6, R8, R13). */
+export function statusOf(view: ChannelView, ctx: StatusContext): Status {
+  const thing = view.heating ? "heating" : "hot water";
+  const plain = (lead: string, rest = "", warn = false): Status => ({ lead, rest, warn, endable: null });
+  if (ctx.failure !== null) return plain("Not confirmed", ` · ${ctx.failure}`, true);
+  if (view.unavailable) return plain("Unavailable", ` · the ${thing} channel isn't reporting to Home Assistant`, true);
+  if (view.stale) return plain("No recent report", " · readings may be out of date", true);
+  if (ctx.pickerMissing !== undefined) {
+    return ctx.pickerMissing === null
+      ? plain("Ready to start", " · nothing is sent until you press Start")
+      : plain(`Choose ${ctx.pickerMissing}`);
+  }
+  const next = view.nextChange ? ` · next ${ctx.clock(view.nextChange)}` : "";
+  const o = view.override;
+  if (o && (o.kind === "hold" || o.kind === "boost")) {
+    const target = o.targetC !== null ? ` ${degrees(o.targetC)}` : "";
+    const until = o.end ? `until ${ctx.clock(o.end)}` : "until unknown";
+    return { lead: o.kind === "hold" ? "Hold" : "Boost", rest: `${target} ${until} · then schedule`, warn: false, endable: o.kind };
+  }
+  if (view.boost) {
+    const target = view.heating && view.targetC !== null ? ` ${degrees(view.targetC)}` : "";
+    const until = view.boostMinutesLeft !== null
+      ? `until ${ctx.clock(new Date(ctx.now.getTime() + view.boostMinutesLeft * 60_000))}`
+      : "end unknown";
+    const then = view.mode === "auto" ? "schedule"
+      : view.mode === "heat" ? (view.heating ? "heat" : "on")
+      : view.mode === "off" ? "off" : "the previous mode";
+    return { lead: "Boost", rest: `${target} ${until} · then ${then}`, warn: false, endable: "boost" };
+  }
+  switch (view.mode) {
+    case "auto":
+      if (!view.heating) return plain("Schedule", ` on${next}`);
+      return view.targetC === null ? plain("Off by schedule", next) : plain("Schedule", ` ${degrees(view.targetC)}${next}`);
+    case "heat":
+      return plain(
+        view.heating ? "Heat" : "On",
+        `${view.heating && view.targetC !== null ? ` ${degrees(view.targetC)}` : ""} · not following the schedule`,
+      );
+    case "off":
+      return plain("Off", ` · ${thing} won't come on`);
+    case null:
+      return plain("Mode unknown", " · waiting for the receiver");
+  }
+}

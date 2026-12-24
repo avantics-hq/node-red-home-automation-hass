@@ -1,0 +1,40 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  card:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Chrome for the browser checks
+        run: npx --yes @puppeteer/browsers@2 install chrome@stable --path "$RUNNER_TEMP/chrome" --format '{{path}}' > "$RUNNER_TEMP/chrome-path"
+      - name: Typecheck, lint, unit tests, bundle matches source, browser checks
+        run: CHROME_PATH="$(cat "$RUNNER_TEMP/chrome-path")" npm run check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: card-screenshots
+          path: /tmp/nrha-card-shots
+
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --group test --group check
+      - run: mypy
+      - run: python -m pytest -q -p no:cacheprovider

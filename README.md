@@ -26,6 +26,38 @@ The cards follow the rules in [docs/ux-guide.html](docs/ux-guide.html): stable
 layout, controls that never move when pressed, and truthful status. Open it
 locally in a browser; it needs no build.
 
+## Development
+
+Both halves are typed and strictly checked. The card is TypeScript under
+`frontend/src`, bundled by esbuild into the single file the integration serves,
+`custom_components/node_red_home_automation/frontend/nrha-channel-card.js`.
+That bundle is committed, because HACS installs the repository as committed,
+and the checks fail if it differs from its source. The card has no runtime
+dependencies; everything in `package.json` is build and test tooling, pinned.
+
+Prerequisites: Node 24, Python 3.14 and a Chromium or Chrome binary for the
+browser checks.
+
+```bash
+# Card: install, then typecheck, lint, unit tests, bundle check, browser checks
+npm ci
+npm run build                      # after any change under frontend/src
+CHROME_PATH=/usr/sbin/chromium npm run check
+
+# Integration: strict mypy and the Home Assistant tests
+python3.14 -m venv .venv
+.venv/bin/pip install --group test --group check
+.venv/bin/mypy
+.venv/bin/python -m pytest -q -p no:cacheprovider
+```
+
+The browser checks render the built card against a mock Home Assistant at
+320 and 600 px and fail if any region moves between states, a region is empty,
+a control is under 40 px, the boost picker overflows or lets the gauge show
+through, or a boost can be sent without its values. Screenshots of every state
+go to `/tmp/nrha-card-shots` (set `NRHA_SHOTS` to change it). CI runs the same
+commands on every push and pull request.
+
 ## Status
 
 Not yet installable. The integration will be distributed as a HACS custom

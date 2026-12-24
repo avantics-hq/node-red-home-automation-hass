@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a node channel",
+        "description": "Choose a heating or hot water channel published by the Node-RED Home Automation nodes.",
+        "data": { "device_id": "Channel" }
+      },
+      "topic": {
+        "title": "Base topic",
+        "description": "The MQTT topic {device} publishes under, for example home/house/heating. It couldn't be read from the channel's discovery data.",
+        "data": { "base_topic": "Base topic" }
+      }
+    },
+    "error": {
+      "invalid_topic": "Enter a topic with no wildcards, spaces at either end or trailing slash."
+    },
+    "abort": {
+      "no_devices": "No Node-RED Home Automation channels were found. Check the nodes publish to Home Assistant over MQTT discovery.",
+      "already_configured": "This channel is already set up."
+    }
+  },
+  "services": {
+    "boost": {
+      "name": "Boost",
+      "description": "Ask the node for a boost. Heating needs a temperature and minutes; hot water takes minutes only.",
+      "fields": {
+        "device_id": { "name": "Channel", "description": "The node channel's device." },
+        "minutes": { "name": "Minutes", "description": "How long the boost lasts." },
+        "temperature": { "name": "Temperature", "description": "Heating only: the boost target, in half degrees." }
+      }
+    },
+    "end_boost": {
+      "name": "End boost",
+      "description": "Ask the node to end a running boost.",
+      "fields": {
+        "device_id": { "name": "Channel", "description": "The node channel's device." }
+      }
+    }
+  }
+}

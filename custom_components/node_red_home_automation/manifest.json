@@ -1,0 +1,13 @@
+{
+  "domain": "node_red_home_automation",
+  "name": "Node-RED Home Automation",
+  "codeowners": ["@cptbucky"],
+  "config_flow": true,
+  "dependencies": ["http", "mqtt"],
+  "after_dependencies": ["frontend"],
+  "documentation": "https://github.com/avantics-hq/node-red-home-automation-hass",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/avantics-hq/node-red-home-automation-hass/issues",
+  "version": "0.1.0"
+}
