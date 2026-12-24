@@ -26,7 +26,7 @@
       "description": "Ask the node for a boost. Heating needs a temperature and minutes; hot water takes minutes only.",
       "fields": {
         "device_id": { "name": "Channel", "description": "The node channel's device." },
-        "minutes": { "name": "Minutes", "description": "How long the boost lasts." },
+        "minutes": { "name": "Minutes", "description": "How long the boost lasts: 1 to 360 for heating, 60 to 360 for hot water." },
         "temperature": { "name": "Temperature", "description": "Heating only: the boost target, in half degrees." }
       }
     },

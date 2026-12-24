@@ -33,6 +33,7 @@ from .const import (
     MAX_BOOST_MINUTES,
     MAX_TARGET_C,
     MIN_BOOST_MINUTES,
+    MIN_HOT_WATER_BOOST_MINUTES,
     MIN_TARGET_C,
     SERVICE_BOOST,
     SERVICE_END_BOOST,
@@ -118,6 +119,10 @@ async def _boost(call: ServiceCall) -> None:
     else:
         if temperature is not None:
             raise ServiceValidationError("A hot water boost takes minutes only: its receiver target is fixed")
+        if minutes < MIN_HOT_WATER_BOOST_MINUTES:
+            raise ServiceValidationError(
+                f"A hot water boost is at least {MIN_HOT_WATER_BOOST_MINUTES} minutes: the receiver turns a shorter one into 60"
+            )
         payload = str(minutes)
     await mqtt.async_publish(call.hass, f"{entry.data[CONF_BASE_TOPIC]}/boost/set", payload, qos=1, retain=False)
 

@@ -66,11 +66,19 @@ async def test_heating_boost_refuses_incomplete_or_invalid_requests(
 async def test_hot_water_boost_takes_minutes_only(hass: HomeAssistant, mqtt_mock, channels) -> None:
     _, hot_water = channels
     with pytest.raises(ServiceValidationError):
-        await _call(hass, "boost", {"device_id": hot_water.id, "minutes": 30, "temperature": 60})
+        await _call(hass, "boost", {"device_id": hot_water.id, "minutes": 60, "temperature": 60})
     mqtt_mock.async_publish.assert_not_called()
 
     await _call(hass, "boost", {"device_id": hot_water.id, "minutes": 60})
     _published_once(mqtt_mock, "home/house/hot-water/boost/set", "60")
+
+
+@pytest.mark.parametrize("minutes", [30, 59])
+async def test_hot_water_boost_refuses_under_an_hour(hass: HomeAssistant, mqtt_mock, channels, minutes: int) -> None:
+    _, hot_water = channels
+    with pytest.raises(ServiceValidationError, match="at least 60 minutes"):
+        await _call(hass, "boost", {"device_id": hot_water.id, "minutes": minutes})
+    mqtt_mock.async_publish.assert_not_called()
 
 
 async def test_end_boost(hass: HomeAssistant, mqtt_mock, channels) -> None:

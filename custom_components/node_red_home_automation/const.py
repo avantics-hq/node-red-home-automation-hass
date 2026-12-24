@@ -26,6 +26,9 @@ SERVICE_END_BOOST: Final = "end_boost"
 
 MIN_BOOST_MINUTES: Final = 1
 MAX_BOOST_MINUTES: Final = 360
+# The node (8.1.1) refuses a shorter hot water boost: this receiver turns one into 60.
+# Refused here too, so the caller sees why at once rather than an unconfirmed request.
+MIN_HOT_WATER_BOOST_MINUTES: Final = 60
 MIN_TARGET_C: Final = 5.0
 MAX_TARGET_C: Final = 32.0
 

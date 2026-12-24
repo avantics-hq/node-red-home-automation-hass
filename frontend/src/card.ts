@@ -12,7 +12,8 @@ import { boostBlocked, boostMissing, overriding, readChannel, statusOf, type Cha
 
 const PENDING_MS = 15_000;
 const COMMIT_MS = 700;
-const BOOST_MINUTES = [30, 60, 90, 120] as const;
+// Hot water starts at an hour: the node refuses less, as the receiver turns a shorter boost into 60 minutes.
+const BOOST_MINUTES = { heating: [30, 60, 90, 120], hot_water: [60, 90, 120, 180] } as const;
 const BOOST_TEMPERATURES = [20, 21, 22, 23] as const;
 
 export interface CardConfig {
@@ -270,7 +271,7 @@ export class NrhaChannelCard extends HTMLElement {
       <div class="chips" role="radiogroup" aria-labelledby="pt">${BOOST_TEMPERATURES.map((t) => `<button class="chip temp" role="radio" aria-checked="false" data-t="${t}">${t} °C</button>`).join("")}</div>`
         : ""}
       <div class="plabel" id="pd">${heating ? "For" : "Boost for"}</div>
-      <div class="chips" role="radiogroup" aria-labelledby="pd">${BOOST_MINUTES.map((m) => `<button class="chip dur" role="radio" aria-checked="false" data-m="${m}">${formatDuration(m)}</button>`).join("")}</div>
+      <div class="chips" role="radiogroup" aria-labelledby="pd">${BOOST_MINUTES[channel.channel].map((m) => `<button class="chip dur" role="radio" aria-checked="false" data-m="${m}">${formatDuration(m)}</button>`).join("")}</div>
       <div class="pactions"><button class="btn cancel">Cancel</button><button class="btn primary start"></button></div>
     </div>
   </div>
