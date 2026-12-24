@@ -20,6 +20,12 @@ The first controls are for the heating and hot-water nodes:
 Both depend on heating-contract changes in the node package; this repository
 follows that contract rather than reconstructing node state in Home Assistant.
 
+## UX guide
+
+The cards follow the rules in [docs/ux-guide.html](docs/ux-guide.html): stable
+layout, controls that never move when pressed, and truthful status. Open it
+locally in a browser; it needs no build.
+
 ## Status
 
 Not yet installable. The integration will be distributed as a HACS custom

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UX guide — Node-RED Home Automation for Home Assistant</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--accent:#0969da;--ok:#1a7f37;--bad:#cf222e;
+--sched:#4caf50;--heat:#ff8100;--boost:#e64a19;--off:#8a8a8a;--warn:#f9a825;--water:#2196f3;--ctl:rgba(0,0,0,.06)}
+*{box-sizing:border-box}html{scroll-padding-top:12px}
+body{margin:0;font:15px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--fg);background:#fff}
+.wrap{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1240px;margin:auto}
+nav{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:24px 16px;border-right:1px solid var(--line);font-size:13.5px}
+nav a{display:block;color:var(--muted);text-decoration:none;padding:3px 0}nav a:hover,nav a:focus{color:var(--accent)}nav b{display:block;margin:14px 0 4px;color:var(--fg)}
+main{padding:28px 36px 60px;min-width:0}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:21px;margin:38px 0 10px;padding-top:8px;border-top:1px solid var(--line)}h3{font-size:16px;margin:22px 0 6px}
+p,li{max-width:78ch}.lead{color:var(--muted);font-size:16px}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);padding:1px 5px;border-radius:5px}
+a{color:var(--accent)}
+.rule{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:14px 0;background:#fff}
+.rule h3{margin:0 0 6px}.rule h3 a.anchor{color:var(--muted);text-decoration:none;font-weight:400;margin-left:6px}
+.rule .check{margin-top:8px;font-size:13.5px;color:var(--muted)}.rule .check b{color:var(--fg)}
+.src{font-size:13px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}th{background:var(--soft)}
+.dodont{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}
+.dodont figure{margin:0;border:1px solid var(--line);border-radius:10px;padding:12px}
+.dodont figcaption{font-size:13.5px;margin-top:8px}.do figcaption b{color:var(--ok)}.dont figcaption b{color:var(--bad)}
+/* mini card used by examples */
+.mini{width:240px;margin:auto;border:1px solid #e0e0e0;border-radius:12px;font:13px Roboto,Arial,sans-serif;color:#212121;background:#fff;overflow:hidden}
+.mini .hd{height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:14px}
+.mini .hd i{font-style:normal;font-size:11px;color:#727272}
+.mini .stage{height:150px;display:grid;place-items:center;position:relative}
+.mini .st{height:36px;margin:0 8px;border-radius:8px;background:var(--ctl);display:flex;align-items:center;padding:0 8px;font-size:12px}
+.mini .ctl{padding:8px}.mini .modes{display:grid;grid-template-columns:repeat(3,1fr);height:34px;border-radius:9px;background:var(--ctl);font-size:12px}
+.mini .modes span{display:grid;place-items:center}.mini .modes .sel{background:var(--sched);color:#fff;border-radius:9px}.mini .modes .ring{box-shadow:inset 0 0 0 2px var(--sched);border-radius:9px}
+.mini .act{margin-top:6px;height:34px;border-radius:9px;background:var(--ctl);display:grid;place-items:center}
+.mini .act.on{background:var(--boost);color:#fff}.mini .act.dis{color:#9e9e9e}
+.mini .pick{position:absolute;inset:6px 8px;border-radius:10px;background:#f3f3f3;padding:8px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.mini .pick .row{display:flex;align-items:center;justify-content:space-between}.mini .r{width:28px;height:28px;border-radius:50%;border:1px solid #ccc;display:grid;place-items:center;background:#fff}
+.mini .chips{display:flex;gap:4px}.mini .chip{border:1px solid #ccc;border-radius:12px;padding:2px 7px;background:#fff;font-size:11px}.mini .chip.sel{background:var(--boost);color:#fff;border-color:var(--boost)}
+.mini .btns{display:flex;gap:6px;margin-top:auto}.mini .btns span{flex:1;height:28px;border-radius:8px;display:grid;place-items:center;border:1px solid #ccc}.mini .btns .p{background:var(--boost);color:#fff;border-color:var(--boost)}.mini .btns .p.dis{opacity:.4}
+.mini .grow{height:auto}.mini .extra{margin:6px 8px 0;border-radius:9px;background:#f3f3f3;padding:8px;font-size:12px}
+.dial{width:120px;height:120px}
+.regions{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.regions .mini .hd,.regions .mini .stage,.regions .mini .st,.regions .mini .modes,.regions .mini .act{outline:1.5px dashed #0969da;outline-offset:-1px}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px}.dodont,.regions{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){a{transition:color .15s}}
+</style></head><body>
+<div class="wrap">
+<nav aria-label="Guide sections">
+<b>Guide</b>
+<a href="#purpose">Purpose and scope</a><a href="#sources">Sources</a><a href="#surfaces">Surfaces and inputs</a><a href="#anatomy">Card anatomy</a>
+<b>Rules</b>
+<a href="#stable-card-size">R1 Card size is fixed</a><a href="#stable-controls">R2 Controls don't move</a><a href="#swap-in-place">R3 Swap in place</a>
+<a href="#restricted-controls">R4 Restricted controls</a><a href="#no-empty-regions">R5 No empty regions</a><a href="#truthful-status">R6 Truthful status</a>
+<a href="#explicit-input">R7 Explicit input</a><a href="#reversible">R8 Every override ends</a><a href="#targets">R9 Touch targets</a>
+<a href="#keyboard">R10 Keyboard and screen readers</a><a href="#theme">R11 Theme and colour</a><a href="#motion">R12 Motion</a><a href="#formats">R13 Units and wording</a>
+<b>Reference</b>
+<a href="#components">Components</a><a href="#states">States</a><a href="#checks">Checks</a>
+</nav>
+<main>
+<h1>UX guide</h1>
+<p class="lead">Rules for the Lovelace cards in this integration, so every card behaves the same way. Each rule has a stable anchor, an example and a check. Proposed 2026-12-24; not yet approved.</p>
+
+<h2 id="purpose">Purpose and scope</h2>
+<p>The cards control and show the Node-RED Home Automation nodes in Home Assistant dashboards: first the heating and hot-water cards. They are our own custom elements, written without frameworks or third-party card libraries, so these rules cover everything inside the card's box. The dashboard layout, the sidebar and the more-info dialog belong to Home Assistant.</p>
+<p>The node owns device state and the request contract; the cards render the node's state and send its requests. A card never reconstructs state the node can publish (<a href="#truthful-status">R6</a>).</p>
+
+<h2 id="sources">Sources</h2>
+<p>These rules adapt published guidance to a small, always-on control card:</p>
+<ul>
+<li><a href="https://web.dev/articles/cls">web.dev, Cumulative Layout Shift</a>: unexpected movement makes people lose their place or press the wrong control; shifts are acceptable only when close to an input and expected. Animate with <code>transform</code>, not size or position. Respect <code>prefers-reduced-motion</code>.</li>
+<li><a href="https://contributors.home-assistant.io/design/components/controls">Home Assistant design, Controls</a>: large touch controls, 40 px minimum, 42 px feature rows, 2 px focus rings, labelled controls, 180 ms transitions; disabled controls step back rather than disappear.</li>
+<li><a href="https://contributors.home-assistant.io/design/dashboards/thermostat-card">Home Assistant design, Thermostat card</a> and <a href="https://contributors.home-assistant.io/design/dashboards/tile-card">Tile card</a>: dial colour follows what the device does; sizes are whole sections-grid rows; add only the controls people use often.</li>
+<li><a href="https://www.nngroup.com/articles/ten-usability-heuristics/">Nielsen Norman Group, 10 usability heuristics</a>: visibility of system status, user control and freedom, consistency, error prevention.</li>
+<li><a href="https://www.nngroup.com/videos/why-disabled-buttons-hurt-ux-and-how-to-fix-them/">NN/g, Why disabled buttons hurt UX</a> and <a href="https://www.nngroup.com/articles/button-states-communicate-interaction/">Button states</a>: disable sparingly, keep it accessible, and say why.</li>
+<li><a href="https://www.nngroup.com/articles/progressive-disclosure/">NN/g, Progressive disclosure</a>: show the common controls; reveal the rest on request.</li>
+<li><a href="https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum">WCAG 2.2, 2.5.8 Target size (minimum)</a> (24 px floor) and <a href="https://m3.material.io/foundations/designing/structure">Material 3</a> (48 dp recommended).</li>
+</ul>
+<p class="src">Shared engineering standards (data ownership, verification) are in the <a href="https://brain.avantics.co.uk/engineering-foundations.html">Brain engineering foundations</a>; this guide holds only the card rules.</p>
+
+<h2 id="surfaces">Surfaces and inputs</h2>
+<table>
+<tr><th>Surface</th><th>Supported</th></tr>
+<tr><td>Dashboard views</td><td>Sections view (primary), masonry view. Card width from 6 of 12 section columns (about 300 px) to 12.</td></tr>
+<tr><td>Clients</td><td>Current desktop browsers and the Home Assistant companion apps' web views, at 320 px wide and up.</td></tr>
+<tr><td>Input</td><td>Touch, mouse and keyboard; screen readers through ARIA roles and labels.</td></tr>
+<tr><td>Themes</td><td>Light, dark and custom themes through Home Assistant theme variables (<a href="#theme">R11</a>).</td></tr>
+</table>
+
+<h2 id="anatomy">Card anatomy</h2>
+<div class="regions">
+<div class="mini" aria-hidden="true"><div class="hd">Heating<i>● Reported 1 min ago</i></div><div class="stage"><svg class="dial" viewBox="0 0 300 300"><path d="M65 235A120 120 0 1 1 235 235" fill="none" stroke="#eee" stroke-width="20" stroke-linecap="round"/><path d="M65 235A120 120 0 0 1 181 34" fill="none" stroke="#4caf50" stroke-width="20" stroke-linecap="round"/><text x="150" y="165" text-anchor="middle" font-size="64">20</text></svg></div><div class="st"><b>Schedule</b>&nbsp;20 °C · next 12:00 → off</div><div class="ctl"><div class="modes"><span class="sel">Schedule</span><span>Heat</span><span>Off</span></div><div class="act">Boost</div></div></div>
+<div><p>Every control card has the same five regions, top to bottom. Each has a fixed height (<a href="#stable-card-size">R1</a>); content changes inside a region, never the region's size.</p>
+<table><tr><th>Region</th><th>Holds</th><th>Height</th></tr>
+<tr><td>Header</td><td>Name; report health (dot and age)</td><td>1 line, 40 px</td></tr>
+<tr><td>Stage</td><td>The dial or gauge, its centre readout, − and +. Pickers open here (<a href="#swap-in-place">R3</a>).</td><td>Square, the card's width, capped at 300 px</td></tr>
+<tr><td>Status line</td><td>One sentence: what is in charge and until when (<a href="#truthful-status">R6</a>)</td><td>2 lines reserved, 44 px</td></tr>
+<tr><td>Mode row</td><td>Three-option mode select</td><td>42 px</td></tr>
+<tr><td>Action row</td><td>One full-width action: Boost, or End boost</td><td>42 px</td></tr>
+</table></div></div>
+
+<h2 id="rules">Rules</h2>
+
+<div class="rule"><h3 id="stable-card-size">R1 · The card's size never depends on its state<a class="anchor" href="#stable-card-size">#</a></h3>
+<p>The card's height comes from its configuration, through fixed <code>getGridOptions()</code> rows, and does not change with the entity's state or with interaction. Every region reserves its full height in every state, including text that can wrap: the status line always reserves two lines.</p>
+<div class="check"><b>Check:</b> render every state in <a href="#states">the state table</a> at 320 px and 600 px; the card's and each region's bounding boxes are identical across states.</div></div>
+
+<div class="rule"><h3 id="stable-controls">R2 · Pressing a control changes how it looks, not where it is<a class="anchor" href="#stable-controls">#</a></h3>
+<p>A pressed, selected, pending or disabled control keeps its box. Change its fill, colour, icon or text inside that box. Labels that change, such as a countdown, use tabular figures and a width that fits the longest value. Pending feedback appears inside the control that was pressed, never as a new row.</p>
+<div class="dodont">
+<figure class="do"><div class="mini" aria-hidden="true"><div class="ctl"><div class="modes"><span class="ring">Schedule</span><span>Heat</span><span>Off</span></div><div class="act on">End boost · 24 min</div></div></div><figcaption><b>Do:</b> Boost turns into End boost in the same row; the mode row keeps its place.</figcaption></figure>
+<figure class="dont"><div class="mini" aria-hidden="true"><div class="ctl"><div class="modes"><span class="ring">Schedule</span><span>Heat</span><span>Off</span></div><div class="act on" style="width:60%;margin-left:auto">End</div><div class="extra">Boost running · 24 min left</div></div></div><figcaption><b>Don't:</b> shrink the button and add a row beneath it; everything below moves.</figcaption></figure>
+</div>
+<div class="check"><b>Check:</b> for each control, record its bounding box, press it (or simulate the state it leads to) and compare: no control's box changes. A <code>layout-shift</code> observer reports no entries during the test.</div></div>
+
+<div class="rule"><h3 id="swap-in-place">R3 · Contextual content replaces a region; it never inserts one<a class="anchor" href="#swap-in-place">#</a></h3>
+<p>A picker or confirmation opens inside an existing region, normally the stage, covering the dial while it is open. It never adds rows or pushes the controls down. Closing it restores the region and returns focus to the control that opened it.</p>
+<div class="dodont">
+<figure class="do"><div class="mini" aria-hidden="true"><div class="hd">Heating<i>● 1 min ago</i></div><div class="stage"><div class="pick"><div class="row">Boost to <span class="r">−</span><b>22.0 °C</b><span class="r">+</span></div><div>For</div><div class="chips"><span class="chip">30 min</span><span class="chip">1 h</span><span class="chip">1 h 30</span><span class="chip">2 h</span></div><div class="btns"><span>Cancel</span><span class="p dis">Start</span></div></div></div><div class="st">Choose a temperature and a duration</div><div class="ctl"><div class="modes"><span class="sel">Schedule</span><span>Heat</span><span>Off</span></div><div class="act">Boost</div></div></div><figcaption><b>Do:</b> the Boost picker covers the stage; the card stays the same height.</figcaption></figure>
+<figure class="dont"><div class="mini" aria-hidden="true"><div class="hd">Heating<i>● 1 min ago</i></div><div class="stage"><svg class="dial" viewBox="0 0 300 300"><path d="M65 235A120 120 0 1 1 235 235" fill="none" stroke="#eee" stroke-width="20" stroke-linecap="round"/></svg></div><div class="ctl"><div class="extra">Boost to 22.0 °C<br>For 30 min · 1 h · 1 h 30 · 2 h<br>Cancel · Start</div></div></div><figcaption><b>Don't:</b> expand the card beneath the dial; the card grows and the section below jumps.</figcaption></figure>
+</div>
+<div class="check"><b>Check:</b> open and close every picker; R1's bounding boxes hold, and focus returns to the opener.</div></div>
+
+<div class="rule"><h3 id="restricted-controls">R4 · A control that doesn't apply keeps its place or was never there<a class="anchor" href="#restricted-controls">#</a></h3>
+<p>Decide by how long the restriction lasts:</p>
+<ul>
+<li><b>Temporarily unavailable</b> (heating Off, report stale, request pending): keep the control in its slot, disabled, and say why in the status line. Never remove it at run time.</li>
+<li><b>Never applies to this entity</b> (hot water has no target, a receiver without boost): the card uses a layout variant chosen from the entity's capabilities when it loads, and gives the space to content that does apply. The hot-water stage has no − and +, and uses that space for readiness.</li>
+</ul>
+<p>Hide only what can never be used on this card; disable what can be used again soon. A disabled control says why, through the status line and its accessible description.</p>
+<div class="check"><b>Check:</b> for each state where a control is disabled, the status line and the control's <code>aria-description</code> name the reason; no state removes a control that another state shows.</div></div>
+
+<div class="rule"><h3 id="no-empty-regions">R5 · Every region has something useful in every state<a class="anchor" href="#no-empty-regions">#</a></h3>
+<p>Restricting controls must not leave holes. The stage always shows a reading or a picker; the status line always holds a sentence, including for off, stale and unknown states; an unknown value is shown as "—" beside its label, never as a blank. When a variant has fewer controls, the remaining ones span the row (three modes become two wider ones) rather than leaving a gap.</p>
+<div class="check"><b>Check:</b> no region renders with empty text in any state of <a href="#states">the state table</a>.</div></div>
+
+<div class="rule"><h3 id="truthful-status">R6 · Show what the device confirmed, and how old it is<a class="anchor" href="#truthful-status">#</a></h3>
+<p>Show the node's state, not the card's guess. A request is shown as pending, inside its control, until the node confirms it from a fresh read-back. Show report age in the header and a warning in the status line once the node calls the report stale. Show an end time only when the device reported one; otherwise say "until unknown". Never run a countdown the device hasn't confirmed.</p>
+<div class="check"><b>Check:</b> with recorded node payloads, a pending request, a stale report and a hold without a readable end each render the documented text, and nothing renders a countdown without a reported end.</div></div>
+
+<div class="rule"><h3 id="explicit-input">R7 · Actions that need values ask for all of them<a class="anchor" href="#explicit-input">#</a></h3>
+<p>An action that the node requires parameters for (a heating boost: temperature and duration) asks for every value and never pre-fills one from the current state. Its confirm button stays visible but disabled, labelled with what is missing, until every value is chosen.</p>
+<div class="check"><b>Check:</b> the confirm button is disabled until both values are set, its label or description names the missing value, and the service is called only with both.</div></div>
+
+<div class="rule"><h3 id="reversible">R8 · Every override shows how to end it<a class="anchor" href="#reversible">#</a></h3>
+<p>A boost, hold or manual mode shows, in the status line, what is in charge, its target, when it ends and what happens next, with one control that ends it (End boost, ✕ on a hold, the Schedule mode). A picker always has Cancel, which sends nothing.</p>
+<div class="check"><b>Check:</b> each override state renders an end control; Cancel calls no service.</div></div>
+
+<div class="rule"><h3 id="targets">R9 · Touch targets are at least 40 px<a class="anchor" href="#targets">#</a></h3>
+<p>Mode and action rows are 42 px high, as Home Assistant's feature rows; round buttons and chips have a hit area of at least 40 × 40 px, with 8 px between adjacent targets. This exceeds WCAG 2.5.8's 24 px floor; the dial's handle adds a 12 px hit margin around the track.</p>
+<div class="check"><b>Check:</b> every interactive element's hit box is at least 40 × 40 px at 320 px wide.</div></div>
+
+<div class="rule"><h3 id="keyboard">R10 · Everything works by keyboard and is announced<a class="anchor" href="#keyboard">#</a></h3>
+<p>Buttons are native <code>&lt;button&gt;</code>s; the mode select is a <code>radiogroup</code>; the dial handle is a <code>slider</code> with <code>aria-valuetext</code> ("20.5 degrees"), arrow keys stepping 0.5 °C and Page Up/Down 1 °C. Focus shows a 2 px ring. The status line is an <code>aria-live="polite"</code> region. Icon-only controls have labels.</p>
+<div class="check"><b>Check:</b> tab through the card, operate each control with Enter, Space and arrows, and confirm the accessible name and value of each with an accessibility-tree snapshot.</div></div>
+
+<div class="rule"><h3 id="theme">R11 · Colours come from the theme and mean one thing<a class="anchor" href="#theme">#</a></h3>
+<p>Use Home Assistant theme variables (<code>--primary-text-color</code>, <code>--card-background-color</code>, <code>--state-climate-heat-color</code> and so on) with fallbacks; never hard-code colours. Colour follows what the device is doing and always appears with text or an icon:</p>
+<table><tr><th>Meaning</th><th>Colour</th></tr>
+<tr><td>Following the schedule</td><td><span style="color:var(--sched)">■</span> schedule green</td></tr>
+<tr><td>Heating, manual Heat, hold</td><td><span style="color:var(--heat)">■</span> heat orange (<code>--state-climate-heat-color</code>)</td></tr>
+<tr><td>Boost</td><td><span style="color:var(--boost)">■</span> boost deep orange</td></tr>
+<tr><td>Off, unknown, stale</td><td><span style="color:var(--off)">■</span> grey; stale adds the warning amber</td></tr>
+<tr><td>Hot-water cylinder</td><td><span style="color:var(--water)">■</span> water blue</td></tr>
+</table>
+<div class="check"><b>Check:</b> render in the default light and dark themes; text meets 4.5:1 contrast and non-text indicators 3:1.</div></div>
+
+<div class="rule"><h3 id="motion">R12 · Motion is brief, and never moves layout<a class="anchor" href="#motion">#</a></h3>
+<p>Transitions change only colour, opacity and <code>transform</code>, over 180 ms (300 ms for the dial's arc). Never animate height, width or position. Under <code>prefers-reduced-motion: reduce</code>, changes are instant.</p>
+<div class="check"><b>Check:</b> stylesheet review: no transition on layout properties; reduced motion disables transitions.</div></div>
+
+<div class="rule"><h3 id="formats">R13 · Units, times and wording are consistent<a class="anchor" href="#formats">#</a></h3>
+<p>Temperatures: readings to one decimal (19.6 °C), targets in half degrees (20.5 °C). Times: the user's locale, 24-hour in en-GB ("until 22:00"). Durations: "30 min", "1 h", "1 h 30". Status sentences start with what is in charge: "Schedule 20 °C · next 12:00 → off", "Hold 19 °C until 22:00 · then schedule 20 °C", "Boost 22 °C until 09:52 · then schedule".</p>
+<div class="check"><b>Check:</b> unit tests on the formatters cover each pattern, including unknown values.</div></div>
+
+<h2 id="components">Components</h2>
+<table>
+<tr><th>Component</th><th>Used for</th><th>Behaviour</th></tr>
+<tr><td id="c-dial">Dial</td><td>Heating target and room temperature</td><td>SVG arc, 270°, open at the bottom; draggable handle and − / +; current temperature as a dot. Read-only variant for the hot-water gauge, with a tick at the ready threshold.</td></tr>
+<tr><td id="c-status">Status line</td><td>What is in charge and until when</td><td>Two reserved lines; optional trailing end control (✕ End); live region.</td></tr>
+<tr><td id="c-modes">Mode select</td><td>Schedule, Heat (or On), Off</td><td>Radiogroup; selected option filled; during a hold or boost the underlying mode is outlined, not filled.</td></tr>
+<tr><td id="c-action">Action row</td><td>Boost / End boost</td><td>Full-width button; label and fill change in place.</td></tr>
+<tr><td id="c-picker">Stage picker</td><td>Boost temperature and duration</td><td>Covers the stage (<a href="#swap-in-place">R3</a>); stepper, duration chips, Cancel and Start; Start disabled until complete (<a href="#explicit-input">R7</a>).</td></tr>
+<tr><td id="c-health">Report health</td><td>Age of the last report</td><td>Dot and text in the header; amber when the node reports stale.</td></tr>
+</table>
+<p>A new component needs a rule here, with phone and desktop behaviour, approved before it is built.</p>
+
+<h2 id="states">States</h2>
+<table>
+<tr><th>State</th><th>Stage</th><th>Status line</th><th>Controls</th></tr>
+<tr><td>Schedule</td><td>Target and room; schedule green</td><td>Schedule 20 °C · next 12:00 → off</td><td>Schedule filled; Boost enabled</td></tr>
+<tr><td>Schedule, off period</td><td>"Off" target, room; grey</td><td>Off by schedule · next 16:30 → 20 °C</td><td>Schedule filled; − / + start a hold</td></tr>
+<tr><td>Hold</td><td>Hold target; heat orange</td><td>Hold 19 °C until 22:00 · then schedule 20 °C [✕ End]</td><td>Schedule outlined</td></tr>
+<tr><td>Manual Heat</td><td>Target; heat orange</td><td>Heat 18 °C · not following the schedule</td><td>Heat filled</td></tr>
+<tr><td>Boost</td><td>Boost target; boost colour</td><td>Boost 22 °C until 09:52 · then schedule</td><td>Underlying mode outlined; End boost · 24 min</td></tr>
+<tr><td>Off</td><td>Room only; grey; − / + disabled</td><td>Off · heating won't come on</td><td>Off filled; Boost disabled, reason in status</td></tr>
+<tr><td>Pending request</td><td>Unchanged</td><td>Unchanged</td><td>Pressed control shows a progress ring inside itself</td></tr>
+<tr><td>Stale report</td><td>Readings greyed, with age</td><td>No recent report · readings may be out of date</td><td>Enabled, marked by the status line</td></tr>
+<tr><td>Unavailable</td><td>"—" readings</td><td>Receiver unavailable</td><td>All disabled, reason in status</td></tr>
+</table>
+
+<h2 id="checks">Checks</h2>
+<p>Each card ships with automated checks run in a headless browser against recorded node payloads, never the live receiver:</p>
+<ol>
+<li><b>Layout stability</b> (<a href="#stable-card-size">R1</a>–<a href="#swap-in-place">R3</a>): render every state and interaction at 320 px and 600 px, compare the card's and each region's bounding boxes, and fail on any difference or any <code>layout-shift</code> entry.</li>
+<li><b>Content</b> (<a href="#no-empty-regions">R5</a>, <a href="#truthful-status">R6</a>, <a href="#formats">R13</a>): every region has text in every state, and the status sentences match the state table.</li>
+<li><b>Accessibility</b> (<a href="#targets">R9</a>, <a href="#keyboard">R10</a>): hit boxes of at least 40 × 40 px; keyboard operation; names and values from the accessibility tree.</li>
+<li><b>Theme</b> (<a href="#theme">R11</a>, <a href="#motion">R12</a>): light and dark contrast; reduced motion.</li>
+</ol>
+<p>Before release, check the real dashboard on desktop and phone, and record the result with the task.</p>
+</main></div>
+</body></html>
