@@ -92,8 +92,8 @@ export function readChannel(channel: ChannelInfo, states: States): ChannelView {
       override !== undefined && isOverride(overrideKind)
         ? {
             kind: overrideKind,
-            targetC: numberOf(override.attributes["target"]),
-            end: dateOf(override.attributes["end"]),
+            targetC: numberOf(override.attributes["target_c"]),
+            end: dateOf(override.attributes["ends_at"]),
           }
         : null,
     ready: onOff(state("ready")),

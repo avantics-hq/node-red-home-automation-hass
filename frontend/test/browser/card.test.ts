@@ -61,7 +61,7 @@ const HEATING: Record<string, StateMap> = {
   heat: { mode_control: "heat", target: "21.5", room_temperature: "20.1", calling: "on", last_reported: minutesFromNow(-1) },
   off: { mode_control: "off", target: "None", room_temperature: "16.2", calling: "off", last_reported: minutesFromNow(-1) },
   boost: { mode_control: "auto", target: "22", boost: "on", boost_minutes_left: "45", calling: "on", last_reported: minutesFromNow(-1) },
-  hold: { mode_control: "heat", target: "18", override: ["hold", { target: 18, end: minutesFromNow(60) }], last_reported: minutesFromNow(-1) },
+  hold: { mode_control: "heat", target: "18", override: ["hold", { target_c: 18, ends_at: minutesFromNow(60) }], last_reported: minutesFromNow(-1) },
   stale: { mode_control: "auto", target: "19", reporting: "on", last_reported: minutesFromNow(-300) },
   unavailable: { mode_control: "unavailable" },
 };

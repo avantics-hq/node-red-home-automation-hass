@@ -90,11 +90,20 @@ describe("statusOf", () => {
 
   it("prefers the node's override sensor, so a hold isn't called a boost", () => {
     const view = readChannel(channel("heating"), states("heating", {
-      mode_control: "heat", target: "18", override: ["hold", { target: 18, end: "2026-12-24T11:30:00Z" }],
+      mode_control: "heat", target: "18", override: ["hold", { target_c: 18, ends_at: "2026-12-24T11:30:00Z" }],
     }));
     const status = statusOf(view, ctx);
     assert.equal(status.lead + status.rest, "Hold 18 °C until 11:30 · then schedule");
     assert.equal(status.endable, "hold");
+  });
+
+  it("takes a boost's target and end from the Override sensor when the node publishes one", () => {
+    const view = readChannel(channel("heating"), states("heating", {
+      mode_control: "auto", boost: "on", override: ["boost", { target_c: 22.5, ends_at: "2026-12-24T11:30:00Z" }],
+    }));
+    const status = statusOf(view, ctx);
+    assert.equal(status.lead + status.rest, "Boost 22.5 °C until 11:30 · then schedule");
+    assert.equal(status.endable, "boost");
   });
 
   it("puts a failed request before everything else and an unavailable channel before the mode", () => {
