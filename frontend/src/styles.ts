@@ -40,8 +40,8 @@ button:focus-visible,.chip:focus-visible{outline:2px solid var(--nrha-focus);out
 /** The heating and hot water channel card. */
 export const STYLE = `${BASE_STYLE}
 .sched .icon+.icon,.sched.open .icon:first-child{display:none}.sched.open .icon+.icon{display:block}
-.schedule{position:absolute;inset:6px 12px;border-radius:12px;background:var(--nrha-ctl);padding:8px 6px;display:flex;flex-direction:column;gap:8px}
-.schedule[hidden],.schedule [hidden]{display:none}
+.sched-panel{position:absolute;inset:6px 12px;border-radius:12px;background:var(--nrha-ctl);padding:8px 6px;display:flex;flex-direction:column;gap:8px}
+.sched-panel[hidden],.sched-panel [hidden]{display:none}
 .slabel{display:flex;justify-content:space-between;gap:8px;padding:0 6px;white-space:nowrap}.sread{overflow:hidden;text-overflow:ellipsis}
 .week{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
 .days{flex:none;height:40px;display:grid;grid-template-columns:repeat(7,1fr);background:var(--nrha-bg);border-radius:20px;overflow:hidden}
@@ -67,8 +67,9 @@ export const STYLE = `${BASE_STYLE}
 .centre{position:absolute;inset:0 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
 .action{font-size:14px;font-weight:600;color:var(--nrha-muted);height:20px}
 .action.on{color:var(--nrha-heat)}.action.boost{color:var(--nrha-boost)}
-.big{font-size:52px;line-height:60px;height:60px;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
-.big .unit{font-size:20px;letter-spacing:0;vertical-align:super;margin-left:2px}
+.big{font-size:68px;line-height:68px;height:68px;letter-spacing:-2px;font-variant-numeric:tabular-nums;font-weight:400}
+.big .frac{font-size:30px;letter-spacing:0}
+.big .deg{font-size:20px;line-height:20px;letter-spacing:0;vertical-align:top;margin:11px 0 0 3px;display:inline-block}
 .sub{font-size:13px;color:var(--nrha-muted);height:18px;margin-top:4px;font-variant-numeric:tabular-nums}
 .sub.ready{color:var(--nrha-schedule);font-weight:600}
 .steps{position:absolute;top:calc(50% + 83px);left:50%;transform:translateX(-50%);display:flex;gap:24px}

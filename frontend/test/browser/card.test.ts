@@ -160,6 +160,13 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
         for (const [name, states] of entries) {
           await setStates(page, states);
           assert.deepEqual(await boxes(page), baseline, `${name} moved a region`);
+          // Each mode, selected or not, fills its whole slot in the row (a shared class name once shifted Schedule).
+          const slots = await page.evaluate(() => {
+            const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
+            const row = root.querySelector(".modes")!.getBoundingClientRect();
+            return [...root.querySelectorAll(".mode")].map((m) => { const r = m.getBoundingClientRect(); return r.top === row.top && r.height === row.height; });
+          });
+          assert.deepEqual(slots, [true, true, true], `${name}: a mode doesn't fill its slot`);
           problems.push(...(await emptyRegions(page)).map((r) => `${name}: empty ${r}`));
           problems.push(...(await smallTargets(page)).map((t) => `${name}: small ${t}`));
           await page.screenshot({ path: `${SHOTS}/${kind}-${width}-${name}.png` });
@@ -192,7 +199,7 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
         assert.deepEqual(await boxes(page), baseline, "the schedule panel moved a region");
         const layout = await page.evaluate(() => {
           const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
-          const panel = root.querySelector<HTMLElement>(".schedule")!;
+          const panel = root.querySelector<HTMLElement>(".sched-panel")!;
           const list = root.querySelector<HTMLElement>(".changes")!;
           return {
             overflow: panel.scrollHeight - panel.clientHeight,
@@ -344,7 +351,7 @@ describe("schedule panel", () => {
     const page = await open("heating", 390, week, "2026-12-24T13:20:00Z");
     await shadowClick(page, ".sched");
     await shadowClick(page, ".act");
-    const hidden = () => page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(".schedule")!.hidden);
+    const hidden = () => page.evaluate(() => document.querySelector("nrha-channel-card")!.shadowRoot!.querySelector<HTMLElement>(".sched-panel")!.hidden);
     assert.equal(await hidden(), true, "Boost replaces the schedule panel");
     assert.equal((await shadowState(page, ".sched")).disabled, true, "the schedule waits until the picker is closed");
     await shadowClick(page, ".cancel");

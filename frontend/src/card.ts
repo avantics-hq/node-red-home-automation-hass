@@ -312,7 +312,7 @@ export class NrhaChannelCard extends HTMLElement {
       <div class="pactions"><button class="btn cancel">Cancel</button><button class="btn primary start"></button></div>
     </div>
     ${schedule
-      ? `<div class="schedule" hidden role="region" aria-label="Schedule, read-only">
+      ? `<div class="sched-panel" hidden role="region" aria-label="Schedule, read-only">
       <div class="plabel slabel"><span class="sday"></span><span class="sread"></span></div>
       <div class="week">
         <div class="days" role="group" aria-label="Day">${DAYS.map((d) => `<button class="day" aria-pressed="false" aria-label="${DAY_NAMES[d]}" data-day="${d}">${DAY_NAMES[d].charAt(0)}</button>`).join("")}</div>
@@ -355,7 +355,7 @@ export class NrhaChannelCard extends HTMLElement {
     this.el(".cancel").addEventListener("click", () => { this.closePicker(); });
     if (this.#root.querySelector(".sched")) {
       this.el(".sched").addEventListener("click", () => { this.toggleSchedule(); });
-      this.el(".schedule").addEventListener("keydown", (event) => { if (event.key === "Escape") this.closeSchedule(); });
+      this.el(".sched-panel").addEventListener("keydown", (event) => { if (event.key === "Escape") this.closeSchedule(); });
       for (const day of this.#root.querySelectorAll<HTMLButtonElement>(".day")) {
         day.addEventListener("click", () => { this.#scheduleDay = day.dataset["day"] as Day; this.render(); });
       }
@@ -486,7 +486,8 @@ export class NrhaChannelCard extends HTMLElement {
       return;
     }
     const { whole, tenths } = splitTemperature(value);
-    big.innerHTML = `${whole}<span class="unit">.${tenths} °C</span>`;
+    // The tenths sit on the digits' baseline; °C hangs from their top.
+    big.innerHTML = `${whole}<span class="frac">.${tenths}</span><span class="deg">°C</span>`;
   }
 
   private renderAction(view: ChannelView, idleLabel: string): void {
@@ -605,7 +606,7 @@ export class NrhaChannelCard extends HTMLElement {
     const button = this.#root.querySelector<HTMLButtonElement>(".sched");
     if (!button) return;
     const shown = this.#scheduleDay;
-    const panel = this.el(".schedule");
+    const panel = this.el(".sched-panel");
     panel.hidden = shown === null;
     button.classList.toggle("open", shown !== null);
     button.setAttribute("aria-expanded", String(shown !== null));
