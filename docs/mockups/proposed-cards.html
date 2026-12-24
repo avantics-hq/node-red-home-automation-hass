@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- Proposals, not shipped cards: the schedule panel for nrha-channel-card and an
+     nrha-theatre-card. Static markup in the channel card's visual language, so a
+     reviewer can judge layout before any build. Data mirrors live entities on
+     2026-12-24 (Thursday schedule; lounge_theatre_* sensors). -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Proposed cards</title>
+<style>
+:root{--fg:#212121;--muted:#727272;--bg:#fff;--line:rgba(0,0,0,.12);--ctl:rgba(127,127,127,.14);--schedule:#4caf50;--heat:#ff8100;--boost:#e64a19;
+  --off:#8a8a8a;--water:#2196f3;--warn:#f9a825;--fail:#db4437;--focus:#03a9f4;--page:#f2f2f2}
+body.dark{--fg:#e1e1e1;--muted:#9b9b9b;--bg:#1c1c1c;--line:rgba(255,255,255,.12);--page:#111}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--page);font-family:Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--fg)}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0}
+figcaption{font-size:12px;color:var(--muted);margin:6px 2px 0;width:374px}
+.card{width:374px;height:504px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.header{flex:none;height:40px;display:flex;align-items:center;gap:8px;padding:0 14px}.header:has(.iconbtn){padding-right:6px}
+.name{font-size:16px;font-weight:500;white-space:nowrap}
+.health{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:auto;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--schedule);flex:none}.dot.warn{background:var(--warn)}.dot.fail{background:var(--fail)}.dot.off{background:var(--off)}
+.iconbtn{width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--fg);display:grid;place-items:center}
+.iconbtn.on{background:var(--ctl)}
+.icon{width:20px;height:20px;fill:currentColor}
+.stage{flex:1 0 262px;position:relative;padding:6px 12px}
+.panel{position:absolute;inset:6px 12px;border-radius:12px;background:var(--ctl);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.plabel{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+.days{display:flex;gap:4px}
+.day{flex:1;height:40px;border-radius:20px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-size:13px}
+.day[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.timeline{position:relative;height:28px;border-radius:6px;background:var(--bg);overflow:hidden;border:1px solid var(--line)}
+.seg{position:absolute;top:0;bottom:0}
+.now{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--fg)}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:-4px}
+.steps{display:flex;flex-direction:column;gap:2px;font-size:14px;font-variant-numeric:tabular-nums}
+.step{display:flex;align-items:center;gap:10px;height:30px;padding:0 8px;border-radius:8px}
+.step .t{width:48px;color:var(--muted)}
+.step .sw{width:10px;height:10px;border-radius:3px}
+.step.current{background:var(--bg);font-weight:600}
+.step .tag{margin-left:auto;font-size:12px;color:var(--muted);font-weight:400}
+.status{flex:none;margin:0 12px 10px;height:44px;border-radius:10px;background:var(--ctl);padding:4px 10px;display:flex;align-items:center;gap:8px;font-size:13px}
+.status.warn{background:color-mix(in srgb,var(--warn) 22%,transparent)}.status.fail{background:color-mix(in srgb,var(--fail) 18%,transparent)}
+.status b{font-weight:600}.status span{min-width:0}
+.controls{flex:none;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.seg3{height:42px;display:grid;grid-template-columns:repeat(var(--n,3),1fr);background:var(--ctl);border-radius:12px;overflow:hidden}
+.seg3 button{border:0;background:none;color:var(--fg);font:inherit;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:11px}
+.seg3 button[aria-checked=true]{background:var(--schedule);color:#fff}
+.seg3 button.target{box-shadow:inset 0 0 0 2px var(--focus)}
+.seg3 button:disabled{opacity:.45}
+.act{height:42px;border-radius:12px;border:0;background:var(--ctl);color:var(--fg);font:inherit;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.dim{opacity:.45}
+/* theatre */
+.activity{text-align:center;padding-top:6px}
+.activity .phase{font-size:14px;font-weight:600;color:var(--muted);height:20px}
+.activity .phase.ok{color:var(--schedule)}.activity .phase.busy{color:var(--focus)}.activity .phase.bad{color:var(--fail)}
+.activity .big{font-size:34px;line-height:44px;letter-spacing:-.5px}
+.activity .sub{font-size:13px;color:var(--muted);height:18px}
+.targets{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.target{height:44px;border-radius:10px;background:var(--ctl);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;min-width:0}
+.target .what{font-weight:600}
+.target .how{color:var(--muted);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.target.wide{grid-column:1/-1}
+.bar{height:4px;border-radius:2px;margin:8px 24px 0;overflow:hidden}.bar.on{background:var(--ctl)}.bar i{display:block;height:100%;background:var(--focus)}
+h2{font-size:14px;font-weight:600;margin:20px 0 8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V2ZM5 9v10h14V9H5Zm2 2h4v4H7v-4Z"/></symbol>
+  <symbol id="heat" viewBox="0 0 24 24"><path d="M12 2c1 4-3 5-3 9-1-1-2-3-2-4C4 9 3 12 3 15a9 9 0 0 0 18 0c0-5-4-9-9-13Z"/></symbol>
+  <symbol id="water" viewBox="0 0 24 24"><path d="M12 2s7 7.6 7 12.5A7 7 0 0 1 5 14.5C5 9.6 12 2 12 2Z"/></symbol>
+  <symbol id="off" viewBox="0 0 24 24"><path d="M11 2h2v10h-2V2Zm5.6 2.6 1.4 1.4A8 8 0 1 1 6 6l1.4-1.4A6 6 0 1 0 16.6 4.6Z"/></symbol>
+  <symbol id="boost" viewBox="0 0 24 24"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8Z"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z"/></symbol>
+  <symbol id="tv" viewBox="0 0 24 24"><path d="M3 5h18v12H3V5Zm2 2v8h14V7H5Zm3 12h8v2H8v-2Z"/></symbol>
+  <symbol id="proj" viewBox="0 0 24 24"><path d="M2 8h20v9H2V8Zm2 2v5h10v-5H4Zm13 .5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></symbol>
+</svg>
+
+<h2>1 · Schedule panel in nrha-channel-card (read-only; replaces the dial while open)</h2>
+<div class="row" id="schedule"></div>
+<h2>2 · nrha-theatre-card (one card for the theatre activity and its five targets)</h2>
+<div class="row" id="theatre"></div>
+
+<script>
+const use = (id) => `<svg class="icon" aria-hidden="true"><use href="#${id}"/></svg>`;
+const header = (name, health, dot = "", sched = null) => `<div class="header"><span class="name">${name}</span>
+  <span class="health"><span class="dot ${dot}"></span>${health}</span>${sched === null ? "" : `<button class="iconbtn ${sched ? "on" : ""}" aria-label="Schedule" aria-pressed="${sched}">${use(sched ? "close" : "cal")}</button>`}</div>`;
+const modes = (heating, sel) => `<div class="seg3">${[["auto", "cal", "Schedule"], ["heat", heating ? "heat" : "water", heating ? "Heat" : "On"], ["off", "off", "Off"]]
+  .map(([m, i, l]) => `<button aria-checked="${m === sel}" aria-label="${l}">${use(i)}</button>`).join("")}</div>`;
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+function schedulePanel({ heating, day, steps, nowMin, nextIdx }) {
+  const colour = heating ? "var(--schedule)" : "var(--water)";
+  const on = (s) => (heating ? s.setpointC !== null : s.on);
+  const segs = steps.map((s, i) => {
+    const end = steps[i + 1]?.minute ?? 1440;
+    return on(s) ? `<div class="seg" style="left:${(s.minute / 1440) * 100}%;width:${((end - s.minute) / 1440) * 100}%;background:${colour}"></div>` : "";
+  }).join("");
+  const lead = (() => { const before = steps.filter((s) => s.minute <= nowMin); return before.length ? steps.indexOf(before.at(-1)) : steps.length - 1; })();
+  const list = steps.map((s, i) => `<div class="step ${i === lead ? "current" : ""}"><span class="t">${hhmm(s.minute)}</span>
+    <span class="sw" style="background:${on(s) ? colour : "var(--off)"}"></span>${heating ? (s.setpointC === null ? "Off" : `${s.setpointC} °C`) : (s.on ? "On" : "Off")}
+    <span class="tag">${i === lead ? "now" : i === nextIdx ? "next" : ""}</span></div>`).join("");
+  return `<div class="panel" role="region" aria-label="Schedule, read-only">
+    <div class="plabel"><span>Schedule · ${day}</span><span>Edit on the wall thermostat</span></div>
+    <div class="days" role="group" aria-label="Day">${["M", "T", "W", "T", "F", "S", "S"].map((d, i) => `<button class="day" aria-pressed="${i === 3}">${d}</button>`).join("")}</div>
+    <div class="timeline">${segs}<div class="now" style="left:${(nowMin / 1440) * 100}%"></div></div>
+    <div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    <div class="steps">${list}</div></div>`;
+}
+
+const heatSteps = [{ minute: 390, setpointC: 20 }, { minute: 510, setpointC: null }, { minute: 990, setpointC: 20 }, { minute: 1320, setpointC: null }];
+const waterSteps = [{ minute: 390, on: true }, { minute: 510, on: false }, { minute: 960, on: true }, { minute: 1290, on: false }];
+const scheduleCards = [
+  { cap: "Heating, panel open at 13:20: off by schedule, next 16:30 at 20 °C. The dial is replaced in place; the status line and controls stay put.",
+    html: `${header("Heating", "Reported 1 min ago", "", true)}<div class="stage">${schedulePanel({ heating: true, day: "Thursday", steps: heatSteps, nowMin: 800, nextIdx: 2 })}</div>
+      <div class="status"><span><b>Off by schedule</b>&nbsp;· next 16:30</span></div><div class="controls">${modes(true, "auto")}<button class="act">${use("boost")}Boost</button></div>` },
+  { cap: "Hot water, panel open at 17:05: on by schedule until 21:30. The same layout, on/off steps in the water colour.",
+    html: `${header("Hot water", "Reported 2 min ago", "", true)}<div class="stage">${schedulePanel({ heating: false, day: "Thursday", steps: waterSteps, nowMin: 1025, nextIdx: 3 })}</div>
+      <div class="status"><span><b>Schedule</b>&nbsp;on · next 21:30</span></div><div class="controls">${modes(false, "auto")}<button class="act">${use("boost")}Boost</button></div>` },
+  { cap: "Schedule not yet published (unknown): the panel says so rather than guessing; the dial is unaffected.",
+    html: `${header("Heating", "Reported 1 min ago", "", true)}<div class="stage"><div class="panel"><div class="plabel"><span>Schedule</span><span>Edit on the wall thermostat</span></div>
+      <div style="margin:auto;text-align:center;color:var(--muted);font-size:14px;line-height:20px">The receiver's schedule hasn't been read yet.<br>It appears here once the node publishes it.</div></div></div>
+      <div class="status"><span><b>Off by schedule</b>&nbsp;· next 16:30</span></div><div class="controls">${modes(true, "auto")}<button class="act">${use("boost")}Boost</button></div>` },
+];
+
+const ACTIVITIES = { off: "Off", tv_shield: "TV · Shield", tv_ps5: "TV · PS5", projector_shield: "Projector · Shield", projector_ps5: "Projector · PS5" };
+function theatre({ current, target = null, phase, sub, targets, status, statusClass = "", dot = "", health, progress = null }) {
+  const screen = (target ?? current).split("_")[0];
+  const source = (target ?? current).split("_")[1] ?? null;
+  const tiles = targets.map(([what, how, d], i) => `<div class="target ${i === 4 ? "wide" : ""}"><span class="dot ${d}"></span><span class="what">${what}</span><span class="how">${how}</span></div>`).join("");
+  return `${header("Theatre", health, dot)}
+    <div class="stage"><div class="activity"><div class="phase ${phase[1]}">${phase[0]}</div><div class="big">${target ? ACTIVITIES[target] : ACTIVITIES[current]}</div><div class="sub">${sub}</div>
+      <div class="bar ${progress === null ? "" : "on"}">${progress === null ? "" : `<i style="width:${progress}%"></i>`}</div></div><div class="targets">${tiles}</div></div>
+    <div class="status ${statusClass}">${status}</div>
+    <div class="controls"><div class="seg3" role="radiogroup" aria-label="Screen">${[["off", "off", "Off"], ["tv", "tv", "TV"], ["projector", "proj", "Projector"]]
+      .map(([v, i, l]) => `<button aria-checked="${!target && v === screen}" class="${target && v === screen ? "target" : ""}">${use(i)}${l}</button>`).join("")}</div>
+      <div class="seg3" style="--n:2" role="radiogroup" aria-label="Source">${[["shield", "Shield"], ["ps5", "PS5"]]
+      .map(([v, l]) => `<button aria-checked="${!target && v === source}" class="${target && v === source ? "target" : ""}" ${screen === "off" ? "disabled" : ""}>${l}</button>`).join("")}</div></div>`;
+}
+const theatreCards = [
+  { cap: "Ready: TV · Shield since 11:22. Each target's health sensor gives one tile; tapping one would open its detail (failure, observed state).",
+    html: theatre({ current: "tv_shield", phase: ["Ready", "ok"], sub: "Took 29 s", health: "Available",
+      targets: [["Display", "TV on", ""], ["AVR", "Shield input", ""], ["Source", "Shield app", ""], ["Lighting", "TV", ""], ["Backlighting", "On", ""]],
+      status: "<b>Ready</b>&nbsp;· since 11:22" }) },
+  { cap: "Switching to Projector · PS5: the requested choice is outlined until the node reports it ready; targets fill in as each confirms. Nothing moves.",
+    html: theatre({ current: "tv_shield", target: "projector_ps5", phase: ["Switching", "busy"], sub: "3 of 5 ready · 14 s so far", progress: 60, health: "Available",
+      targets: [["Display", "Warming up", "warn"], ["AVR", "PS5 input", ""], ["Source", "PS5 waking", "warn"], ["Lighting", "Cinema", ""], ["Backlighting", "Off", ""]],
+      status: "<b>Switching</b>&nbsp;· to Projector · PS5" }) },
+  { cap: "Degraded: the node reports a failed target with its reason; the activity stays chosen and the status says what to do.",
+    html: theatre({ current: "projector_ps5", phase: ["Degraded", "bad"], sub: "4 of 5 ready", health: "Available", dot: "warn",
+      targets: [["Display", "Projector on", ""], ["AVR", "PS5 input", ""], ["Source", "No answer", "fail"], ["Lighting", "Cinema", ""], ["Backlighting", "Off", ""]],
+      status: "<b>Source not ready</b>&nbsp;· PS5 didn't wake; press its button", statusClass: "fail" }) },
+];
+
+const render = (el, cards) => { el.innerHTML = cards.map((c) => `<figure><div class="card">${c.html}</div><figcaption>${c.cap}</figcaption></figure>`).join(""); };
+render(document.getElementById("schedule"), scheduleCards);
+render(document.getElementById("theatre"), theatreCards);
+</script>
+</body>
+</html>
