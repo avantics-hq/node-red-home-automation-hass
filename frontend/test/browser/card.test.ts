@@ -230,25 +230,43 @@ for (const [kind, scenarios] of [["heating", HEATING], ["hot_water", HOT_WATER]]
 }
 
 describe("readout", () => {
-  it("puts the heating and hot water readings at the same height, with hot water's extra line clear of the text below", async () => {
+  it("puts the heating and hot water readings at the same height", async () => {
     for (const width of [320, 600]) {
       const measure = async (kind: Kind, states: StateMap) => {
         const page = await open(kind, width, states);
         const at = await page.evaluate(() => {
           const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
           const stage = root.querySelector(".stage")!.getBoundingClientRect();
-          const ready = root.querySelector(".readyline")?.getBoundingClientRect();
-          const below = root.querySelector(".readiness")?.getBoundingClientRect();
-          return { bigTop: root.querySelector(".big")!.getBoundingClientRect().top - stage.top, clear: ready && below ? ready.bottom <= below.top : null };
+          return root.querySelector(".big")!.getBoundingClientRect().top - stage.top;
         });
         await page.close();
         return at;
       };
       const heating = await measure("heating", HEATING["heat"]!);
       const water = await measure("hot_water", HOT_WATER["ready"]!);
-      assert.equal(water.bigTop, heating.bigTop, `${width} px: the readings sit at different heights`);
-      assert.equal(water.clear, true, `${width} px: the readiness line runs into the text below it`);
+      assert.equal(water, heating, `${width} px: the readings sit at different heights`);
     }
+  });
+
+  it("says once, below the dial, whether the hot water is ready and when it should be", async () => {
+    const page = await open("hot_water", 320, HOT_WATER["ready"]!);
+    const read = () => page.evaluate(() => {
+      const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
+      const line = root.querySelector(".readiness")!;
+      return { text: line.textContent, ready: line.classList.contains("ready"), centre: root.querySelector(".centre")!.textContent };
+    });
+    const seen: Record<string, { text: string; ready: boolean; centre: string }> = {};
+    for (const name of ["ready", "heating", "off", "unknown"]) {
+      await setStates(page, HOT_WATER[name]!);
+      seen[name] = await read();
+    }
+    assert.deepEqual({ text: seen["ready"]!.text, ready: seen["ready"]!.ready }, { text: "Ready", ready: true });
+    assert.match(seen["heating"]!.text, /^Not ready · about \d{2}:\d{2}$/);
+    assert.equal(seen["heating"]!.ready, false);
+    assert.equal(seen["off"]!.text, "Not ready · no estimate");
+    assert.equal(seen["unknown"]!.text, "Readiness unknown");
+    for (const [name, s] of Object.entries(seen)) assert.doesNotMatch(s.centre, /ready$/i, `${name}: readiness repeated in the dial`);
+    await page.close();
   });
 });
 

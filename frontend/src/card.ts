@@ -296,7 +296,7 @@ export class NrhaChannelCard extends HTMLElement {
                aria-valuemin="${TARGET_RANGE.min}" aria-valuemax="${TARGET_RANGE.max}"/>`
           : `<line class="tick" stroke="var(--nrha-fg)" stroke-width="3" stroke-linecap="round" visibility="hidden"/>`}
       </svg>
-      <div class="centre"><div class="action"></div><div class="big"></div><div class="sub"></div>${heating ? "" : '<div class="sub readyline"></div>'}</div>
+      <div class="centre"><div class="action"></div><div class="big"></div><div class="sub"></div></div>
     </div>
     ${heating
       ? '<div class="steps"><button class="round minus" aria-label="Lower the target">−</button><button class="round plus" aria-label="Raise the target">+</button></div>'
@@ -559,16 +559,16 @@ export class NrhaChannelCard extends HTMLElement {
     this.renderAction(view, "Cylinder");
     this.renderReadout(view.cylinderC, "—");
     this.el(".sub").textContent = ready === undefined ? "Ready threshold not set" : `Ready at ${formatReading(ready)}`;
-    const readyLine = this.el(".readyline");
-    readyLine.textContent = view.ready === true ? "Ready" : view.ready === false ? "Not ready" : "Readiness —";
-    readyLine.className = `sub readyline${view.ready === true ? " ready" : ""}`;
     const off = view.mode === "off" || view.unavailable;
     const clock = clockFormatter(this.language());
-    this.el(".readiness").textContent =
-      view.ready === true ? "Hot water is ready"
-      : view.readyAt && !off && view.readyAt > now && (view.calling !== false || view.boost) ? `Ready about ${clock(view.readyAt)}`
-      : view.ready === false ? "Not ready yet; no estimate"
+    // One line says whether the water is ready and, if not, when it should be.
+    const readiness = this.el(".readiness");
+    readiness.textContent =
+      view.ready === true ? "Ready"
+      : view.readyAt && !off && view.readyAt > now && (view.calling !== false || view.boost) ? `Not ready · about ${clock(view.readyAt)}`
+      : view.ready === false ? "Not ready · no estimate"
       : "Readiness unknown";
+    readiness.classList.toggle("ready", view.ready === true);
   }
 
   private renderPicker(heating: boolean): void {

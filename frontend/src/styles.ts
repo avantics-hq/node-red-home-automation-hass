@@ -73,11 +73,11 @@ export const STYLE = `${BASE_STYLE}
 .big .frac{font-size:30px}
 .big .deg{position:absolute;right:0;top:5.5px;font-size:20px;line-height:20px;white-space:nowrap}
 .sub{font-size:13px;color:var(--nrha-muted);height:18px;margin-top:4px;font-variant-numeric:tabular-nums}
-.sub.ready{color:var(--nrha-schedule);font-weight:600}
 .steps{position:absolute;top:calc(50% + 83px);left:50%;transform:translateX(-50%);display:flex;gap:24px}
 .round{width:42px;height:42px;border-radius:50%;border:1px solid var(--nrha-line);background:none;color:var(--nrha-fg);font:inherit;font-size:24px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0}
 .round:disabled{opacity:.38;cursor:default}
 .readiness{position:absolute;top:calc(50% + 83px);left:12px;right:12px;height:42px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--nrha-muted)}
+.readiness.ready{color:var(--nrha-schedule);font-weight:600}
 .picker{position:absolute;inset:6px 12px;border-radius:12px;background:var(--nrha-ctl);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .picker[hidden]{display:none}
 .plabel{font-size:12px;color:var(--nrha-muted)}
