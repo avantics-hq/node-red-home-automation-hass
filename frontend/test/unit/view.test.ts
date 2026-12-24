@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ChannelInfo, HassEntity, Role } from "../../src/hass.ts";
-import { boostBlocked, boostMissing, readChannel, statusOf, type ChannelView, type StatusContext } from "../../src/view.ts";
+import { boostBlocked, boostMissing, healthOf, readChannel, statusOf, type ChannelView, type StatusContext } from "../../src/view.ts";
 
 const ROLES: readonly Role[] = [
   "mode_control", "target", "boost", "boost_minutes_left", "reporting", "next_schedule_change",
@@ -19,9 +19,10 @@ function channel(kind: ChannelInfo["channel"]): ChannelInfo {
   };
 }
 
+/** A channel's states; it has reported two minutes before `ctx.now` unless `values` says otherwise. */
 function states(kind: ChannelInfo["channel"], values: Partial<Record<Role, string | [string, Record<string, unknown>]>>) {
   return Object.fromEntries(
-    Object.entries(values).map(([role, value]): [string, HassEntity] => {
+    Object.entries({ last_reported: "2026-12-24T09:58:00Z", ...values }).map(([role, value]): [string, HassEntity] => {
       const [state, attributes] = Array.isArray(value) ? value : [value, {}];
       return [`x.${kind}_${role}`, { entity_id: `x.${kind}_${role}`, state, attributes, last_changed: "", last_updated: "" }];
     }),
@@ -116,6 +117,22 @@ describe("statusOf", () => {
     const view = readChannel(channel("heating"), states("heating", { mode_control: "auto", target: "19" }));
     assert.equal(text(view, { pickerMissing: "a duration" }), "Choose a duration");
     assert.equal(text(view, { pickerMissing: null }), "Ready to start · nothing is sent until you press Start");
+  });
+});
+
+describe("report health", () => {
+  const view = (values: Partial<Record<Role, string>>) => readChannel(channel("heating"), states("heating", { mode_control: "auto", ...values }));
+
+  it("is green while reporting, amber when stale or never reported, red when unavailable", () => {
+    assert.equal(healthOf(view({})), "ok");
+    assert.equal(healthOf(view({ reporting: "on" })), "warn");
+    assert.equal(healthOf(view({ last_reported: "None" })), "warn");
+    assert.equal(healthOf(view({ mode_control: "unavailable" })), "fail");
+  });
+
+  it("explains an amber dot in the status line", () => {
+    assert.equal(text(view({ reporting: "on" })), "No recent report · readings may be out of date");
+    assert.equal(text(view({ last_reported: "None" })), "No report yet · waiting for the heating receiver");
   });
 });
 

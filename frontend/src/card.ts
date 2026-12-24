@@ -10,7 +10,7 @@ import { svgIcon } from "./icons.ts";
 import { RequestWatch, newRequestId, type Answer, type Failure } from "./request.ts";
 import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
-import { boostBlocked, boostMissing, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
+import { boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
 
 /** How long a mode or target change may take to read back. */
 const PENDING_MS = 15_000;
@@ -299,7 +299,7 @@ export class NrhaChannelCard extends HTMLElement {
     const schedule = channel.entities.schedule !== undefined;
     this.#root.innerHTML = `<style>${STYLE}</style>
 <div class="card" part="card">
-  <div class="header${schedule ? " with-button" : ""}"><span class="name"></span><span class="health"><span class="dot"></span><span class="age"></span></span>${schedule
+  <div class="header${schedule ? " with-button" : ""}"><span class="name"></span><span class="health" role="img"><span class="dot"></span></span>${schedule
     ? `<button class="iconbtn sched" aria-label="Schedule" aria-expanded="false">${svgIcon("week")}${svgIcon("close")}</button>`
     : ""}</div>
   <div class="stage">
@@ -478,8 +478,12 @@ export class NrhaChannelCard extends HTMLElement {
     const name = this.el(".name");
     name.hidden = config.show_name === false;
     name.textContent = config.name ?? this.#channel?.title ?? "";
-    this.el(".dot").className = `dot${view.stale || view.unavailable ? " warn" : view.lastReported ? "" : " none"}`;
-    this.el(".age").textContent = view.lastReported ? `Reported ${formatAge(view.lastReported, now)}` : "No report yet";
+    // A dot, not text: its colour says whether the channel is reporting, its name and tooltip how long ago.
+    const health = this.el(".health");
+    const label = view.unavailable ? "Unavailable" : view.lastReported ? `Reported ${formatAge(view.lastReported, now)}` : "No report yet";
+    health.className = `health ${healthOf(view)}`;
+    health.setAttribute("aria-label", label);
+    health.title = label;
   }
 
   private colour(view: ChannelView): string {

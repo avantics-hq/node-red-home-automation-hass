@@ -87,10 +87,10 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 
 <h2 id="anatomy">Card anatomy</h2>
 <div class="regions">
-<div class="mini" aria-hidden="true"><div class="hd">Heating<i>● Reported 1 min ago</i></div><div class="stage"><svg class="dial" viewBox="0 0 300 300"><path d="M65 235A120 120 0 1 1 235 235" fill="none" stroke="#eee" stroke-width="20" stroke-linecap="round"/><path d="M65 235A120 120 0 0 1 181 34" fill="none" stroke="#4caf50" stroke-width="20" stroke-linecap="round"/><text x="150" y="165" text-anchor="middle" font-size="64">20</text></svg></div><div class="st"><b>Schedule</b>&nbsp;20 °C · next 12:00 → off</div><div class="ctl"><div class="modes"><span class="sel">Schedule</span><span>Heat</span><span>Off</span></div><div class="act">Boost</div></div></div>
+<div class="mini" aria-hidden="true"><div class="hd">Heating<i>●</i></div><div class="stage"><svg class="dial" viewBox="0 0 300 300"><path d="M65 235A120 120 0 1 1 235 235" fill="none" stroke="#eee" stroke-width="20" stroke-linecap="round"/><path d="M65 235A120 120 0 0 1 181 34" fill="none" stroke="#4caf50" stroke-width="20" stroke-linecap="round"/><text x="150" y="165" text-anchor="middle" font-size="64">20</text></svg></div><div class="st"><b>Schedule</b>&nbsp;20 °C · next 12:00 → off</div><div class="ctl"><div class="modes"><span class="sel">Schedule</span><span>Heat</span><span>Off</span></div><div class="act">Boost</div></div></div>
 <div><p>Every control card has the same five regions, top to bottom. Each has a fixed height (<a href="#stable-card-size">R1</a>); content changes inside a region, never the region's size.</p>
 <table><tr><th>Region</th><th>Holds</th><th>Height</th></tr>
-<tr><td>Header</td><td>Name; report health (dot and age)</td><td>1 line, 40 px</td></tr>
+<tr><td>Header</td><td>Name; report health (dot)</td><td>1 line, 40 px</td></tr>
 <tr><td>Stage</td><td>The dial or gauge, its centre readout, − and +. Pickers open here (<a href="#swap-in-place">R3</a>).</td><td>Square, the card's width, capped at 300 px</td></tr>
 <tr><td>Status line</td><td>One sentence: what is in charge and until when (<a href="#truthful-status">R6</a>)</td><td>2 lines reserved, 44 px</td></tr>
 <tr><td>Mode row</td><td>Three-option mode select</td><td>42 px</td></tr>
@@ -133,7 +133,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 <div class="check"><b>Check:</b> no region renders with empty text in any state of <a href="#states">the state table</a>.</div></div>
 
 <div class="rule"><h3 id="truthful-status">R6 · Show what the device confirmed, and how old it is<a class="anchor" href="#truthful-status">#</a></h3>
-<p>Show the node's state, not the card's guess. A request is shown as pending, inside its control, until the node confirms it from a fresh read-back. Show report age in the header and a warning in the status line once the node calls the report stale. Show an end time only when the device reported one; otherwise say "until unknown". Never run a countdown the device hasn't confirmed.</p>
+<p>Show the node's state, not the card's guess. A request is shown as pending, inside its control, until the node confirms it from a fresh read-back. Show report health as a dot in the header, with the report age as its accessible name and tooltip, and a warning in the status line once the node calls the report stale. Show an end time only when the device reported one; otherwise say "until unknown". Never run a countdown the device hasn't confirmed.</p>
 <div class="check"><b>Check:</b> with recorded node payloads, a pending request, a stale report and a hold without a readable end each render the documented text, and nothing renders a countdown without a reported end.</div></div>
 
 <div class="rule"><h3 id="explicit-input">R7 · Actions that need values ask for all of them<a class="anchor" href="#explicit-input">#</a></h3>
@@ -179,7 +179,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 <tr><td id="c-modes">Mode select</td><td>Schedule, Heat (or On), Off</td><td>Radiogroup; selected option filled; during a hold or boost the underlying mode is outlined, not filled.</td></tr>
 <tr><td id="c-action">Action row</td><td>Boost / End boost</td><td>Full-width button; label and fill change in place.</td></tr>
 <tr><td id="c-picker">Stage picker</td><td>Boost temperature and duration</td><td>Covers the stage (<a href="#swap-in-place">R3</a>); stepper, duration chips, Cancel and Start; Start disabled until complete (<a href="#explicit-input">R7</a>).</td></tr>
-<tr><td id="c-health">Report health</td><td>Age of the last report</td><td>Dot and text in the header; amber when the node reports stale.</td></tr>
+<tr><td id="c-health">Report health</td><td>Whether the channel is reporting</td><td>Dot in the header: green while reporting, amber when the node reports stale or there's no report yet, red when the channel is unavailable. Its accessible name and tooltip give the report age ("Reported 2 min ago"); the status line says what a non-green dot means.</td></tr>
 </table>
 <p>A new component needs a rule here, with phone and desktop behaviour, approved before it is built.</p>
 

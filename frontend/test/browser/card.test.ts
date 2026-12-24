@@ -120,7 +120,7 @@ async function emptyRegions(page: Page): Promise<string[]> {
     const root = document.querySelector("nrha-channel-card")!.shadowRoot!;
     const empty: string[] = [];
     if (!root.querySelector(".status")!.textContent.trim()) empty.push("status");
-    if (!root.querySelector(".age")!.textContent.trim()) empty.push("header");
+    if (!root.querySelector(".health")!.getAttribute("aria-label")) empty.push("header");
     const picker = root.querySelector<HTMLElement>(".picker")!;
     if (picker.hidden && !root.querySelector(".big")!.textContent.trim()) empty.push("stage");
     return empty;

@@ -142,6 +142,14 @@ export function boostBlocked(view: ChannelView): string | null {
   return null;
 }
 
+export type Health = "ok" | "warn" | "fail";
+
+/** The header dot: green while reporting, amber when stale or never reported, red when unavailable (R6). */
+export function healthOf(view: ChannelView): Health {
+  if (view.unavailable) return "fail";
+  return view.stale || view.lastReported === null ? "warn" : "ok";
+}
+
 export interface StatusContext {
   readonly now: Date;
   readonly clock: (date: Date) => string;
@@ -167,6 +175,7 @@ export function statusOf(view: ChannelView, ctx: StatusContext): Status {
   if (ctx.failure !== null) return plain(ctx.failure.lead, ` · ${ctx.failure.detail}`, true);
   if (view.unavailable) return plain("Unavailable", ` · the ${thing} channel isn't reporting to Home Assistant`, true);
   if (view.stale) return plain("No recent report", " · readings may be out of date", true);
+  if (view.lastReported === null) return plain("No report yet", ` · waiting for the ${thing} receiver`, true);
   if (ctx.pickerMissing !== undefined) {
     return ctx.pickerMissing === null
       ? plain("Ready to start", " · nothing is sent until you press Start")

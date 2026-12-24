@@ -6,15 +6,16 @@ export const STYLE = `
   --nrha-bg:var(--ha-card-background,var(--card-background-color,#fff));--nrha-line:var(--divider-color,rgba(0,0,0,.12));
   --nrha-ctl:rgba(127,127,127,.14);--nrha-schedule:var(--state-climate-auto-color,#4caf50);
   --nrha-heat:var(--state-climate-heat-color,#ff8100);--nrha-boost:#e64a19;--nrha-off:var(--state-climate-off-color,#8a8a8a);
-  --nrha-water:#2196f3;--nrha-warn:var(--warning-color,#f9a825);--nrha-focus:var(--primary-color,#03a9f4)}
+  --nrha-water:#2196f3;--nrha-warn:var(--warning-color,#f9a825);--nrha-error:var(--error-color,#db4437);--nrha-focus:var(--primary-color,#03a9f4)}
 *{box-sizing:border-box}
 .card{height:100%;min-height:488px;display:flex;flex-direction:column;background:var(--nrha-bg);color:var(--nrha-fg);
   border-radius:var(--ha-card-border-radius,12px);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--nrha-line));
   box-shadow:var(--ha-card-box-shadow,none);overflow:hidden;font-family:var(--ha-font-family-body,Roboto,'Helvetica Neue',Arial,sans-serif)}
 .header{flex:none;height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px}
 .name{font-size:16px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.health{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--nrha-muted);white-space:nowrap;margin-left:auto}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--nrha-schedule);flex:none}.dot.warn{background:var(--nrha-warn)}.dot.none{background:var(--nrha-off)}
+.health{flex:none;width:24px;height:24px;display:grid;place-items:center;margin-left:auto}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--nrha-schedule)}
+.health.warn .dot{background:var(--nrha-warn)}.health.fail .dot{background:var(--nrha-error)}
 .header.with-button{padding-right:4px}
 .iconbtn{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--nrha-fg);display:grid;place-items:center;cursor:pointer;padding:0}
 .iconbtn.open{background:var(--nrha-ctl)}.iconbtn:disabled{opacity:.38;cursor:default}
