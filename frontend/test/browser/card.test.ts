@@ -232,6 +232,15 @@ describe("boost picker", () => {
     await page.close();
   });
 
+  it("says Idle during a boost the receiver isn't heating for, and Heating once it calls", async () => {
+    const page = await open("heating", 390, { ...HEATING["boost"]!, calling: "off" });
+    const action = () => shadowState(page, ".action");
+    assert.equal((await action()).text, "Idle");
+    await setStates(page, { ...HEATING["boost"]!, calling: "on" });
+    assert.equal((await action()).text, "Heating");
+    await page.close();
+  });
+
   it("keeps Boost in place but disabled while off, and offers End while boosting (R4)", async () => {
     const page = await open("heating", 390, HEATING["off"]!);
     assert.equal((await shadowState(page, ".act")).disabled, true);

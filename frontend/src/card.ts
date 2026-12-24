@@ -429,8 +429,10 @@ export class NrhaChannelCard extends HTMLElement {
 
   private renderAction(view: ChannelView, idleLabel: string): void {
     const action = this.el(".action");
-    action.textContent = view.boost ? "Boosting" : view.calling === null ? idleLabel : view.calling ? "Heating" : "Idle";
-    action.className = `action${view.boost ? " boost" : view.calling ? " on" : ""}`;
+    // What the receiver is doing now, from Calling for heat. A boost is shown by the
+    // status line and the End boost control: an accepted boost can still leave the relay idle.
+    action.textContent = view.calling === null ? idleLabel : view.calling ? "Heating" : "Idle";
+    action.className = `action${view.calling === true ? (view.boost ? " boost" : " on") : ""}`;
   }
 
   private renderDial(view: ChannelView): void {
