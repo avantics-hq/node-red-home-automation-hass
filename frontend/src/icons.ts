@@ -10,6 +10,7 @@ export const ICONS = {
   close: "m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z",
   tv: "M3 5h18v12H3V5Zm2 2v8h14V7H5Zm3 12h8v2H8v-2Z",
   projector: "M2 8h20v9H2V8Zm2 2v5h10v-5H4Zm13 .5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  devices: "M4 4h7v7H4V4Zm2 2v3h3V6H6Zm7-2h7v7h-7V4Zm2 2v3h3V6h-3ZM4 13h7v7H4v-7Zm2 2v3h3v-3H6Zm7-2h7v7h-7v-7Zm2 2v3h3v-3h-3Z",
 } as const;
 
 export type IconName = keyof typeof ICONS;

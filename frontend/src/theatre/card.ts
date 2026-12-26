@@ -23,6 +23,8 @@ export interface TheatreCardConfig {
   readonly show_name?: boolean;
   /** Names for the node's screen and source ids, e.g. {playstation: "PS5"}; the node publishes ids, not names. */
   readonly labels?: Labels;
+  /** tiles (default): the five device tiles on the card, 8 rows. details: the tiles in a Devices sheet, 5 rows. */
+  readonly devices?: "tiles" | "details";
 }
 
 interface Pending {
@@ -63,6 +65,10 @@ export class NrhaTheatreCard extends HTMLElement {
   setConfig(config: TheatreCardConfig): void {
     if (typeof config.device_id !== "string" || config.device_id === "") throw new Error("Choose a theatre: device_id is required");
     if ("screens" in config) throw new Error("screens is no longer used: the card reads them from the theatre (node 8.3.0); rename with labels");
+    const devices: unknown = config.devices;
+    if (devices !== undefined && devices !== "tiles" && devices !== "details") {
+      throw new Error("devices: tiles (on the card) or details (behind a Devices button)");
+    }
     const labels = readLabels(config.labels);
     if (this.#config && this.#config.device_id !== config.device_id) {
       this.#channel = null;
@@ -83,12 +89,18 @@ export class NrhaTheatreCard extends HTMLElement {
     this.render();
   }
 
-  getCardSize(): number {
-    return 10;
+  private compact(): boolean {
+    return this.#config?.devices === "details";
   }
 
+  getCardSize(): number {
+    return this.compact() ? 6 : 10;
+  }
+
+  /** Fixed per layout (R1): 8 rows with the tiles, 5 with them in the Devices sheet. */
   getGridOptions(): Record<string, number> {
-    return { columns: 12, rows: 8, min_columns: 6, min_rows: 8, max_rows: 8 };
+    const rows = this.compact() ? 5 : 8;
+    return { columns: 12, rows, min_columns: 6, min_rows: rows, max_rows: rows };
   }
 
   private async resolve(): Promise<void> {
@@ -178,12 +190,19 @@ export class NrhaTheatreCard extends HTMLElement {
   }
 
   private build(map: ActivityMap): void {
+    const compact = this.compact();
+    const tiles = `<ul class="tiles" aria-label="Devices">${TARGETS.map((t) => `<li class="tile" data-target="${t}"><span class="dot"></span><span class="what">${TARGET_NAMES[t]}</span><span class="how"></span></li>`).join("")}</ul>`;
+    // Compact: the same tiles, in the card's own sheet (R14: a modal the card opens), opened from a 40 px header button.
+    const devicesButton = compact ? `<button class="iconbtn devices" aria-haspopup="dialog" aria-label="Devices" title="Devices">${svgIcon("devices")}</button>` : "";
+    const sheet = compact
+      ? `<dialog class="sheet" aria-labelledby="sheet-title"><h2 id="sheet-title">${escapeHtml(this.#config?.name ?? this.#channel?.title ?? "Theatre")} devices</h2>${tiles}<div class="actions"><button class="close">Close</button></div></dialog>`
+      : "";
     this.#root.innerHTML = `<style>${THEATRE_STYLE}</style>
-<div class="card" part="card">
-  <div class="header"><span class="name"></span><span class="health" role="img"><span class="dot"></span></span></div>
+<div class="card${compact ? " compact" : ""}" part="card">
+  <div class="header${compact ? " with-button" : ""}"><span class="name"></span><span class="health" role="img"><span class="dot"></span></span>${devicesButton}</div>
   <div class="stage">
     <div class="activity"><div class="phase"></div><div class="label"></div><div class="sub"></div><div class="bar"><i></i></div></div>
-    <ul class="tiles" aria-label="Devices">${TARGETS.map((t) => `<li class="tile" data-target="${t}"><span class="dot"></span><span class="what">${TARGET_NAMES[t]}</span><span class="how"></span></li>`).join("")}</ul>
+    ${compact ? "" : tiles}
   </div>
   <div class="status" role="status" aria-live="polite"><span class="stext"><b class="lead"></b><span class="rest"></span></span></div>
   <div class="controls">
@@ -192,7 +211,7 @@ export class NrhaTheatreCard extends HTMLElement {
     <div class="row sources" role="radiogroup" aria-label="Source" style="--n:${map.sources.length}">${map.sources.map((s) =>
       `<button class="opt" role="radio" aria-checked="false" data-source="${escapeHtml(s)}">${escapeHtml(map.sourceNames.get(s) ?? s)}</button>`).join("")}</div>
   </div>
-</div>`;
+</div>${sheet}`;
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>(".opt[data-screen]")) {
       button.addEventListener("click", () => { this.chooseScreen(Number(button.dataset["screen"])); });
     }
@@ -200,6 +219,15 @@ export class NrhaTheatreCard extends HTMLElement {
       button.addEventListener("click", () => { this.chooseSource(button.dataset["source"] ?? ""); });
     }
     for (const row of this.#root.querySelectorAll<HTMLElement>(".row")) row.addEventListener("keydown", (event) => { this.rowKeys(row, event); });
+    const dialog = this.#root.querySelector<HTMLDialogElement>("dialog.sheet");
+    const opener = this.#root.querySelector<HTMLButtonElement>(".devices");
+    if (dialog && opener) {
+      opener.addEventListener("click", () => { dialog.showModal(); });
+      this.#root.querySelector(".sheet .close")?.addEventListener("click", () => { dialog.close(); });
+      // A press on the backdrop (the dialog itself, outside its content) closes it, as Escape does.
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+      dialog.addEventListener("close", () => { opener.focus(); });
+    }
     this.#built = true;
   }
 
@@ -323,7 +351,7 @@ export class NrhaTheatreCard extends HTMLElement {
   }
 
   private renderPlaceholder(config: TheatreCardConfig, text: string): void {
-    this.#root.innerHTML = `<style>${THEATRE_STYLE}</style><div class="card"><div class="header"><span class="name">${escapeHtml(config.name ?? "Theatre")}</span></div>
+    this.#root.innerHTML = `<style>${THEATRE_STYLE}</style><div class="card${this.compact() ? " compact" : ""}"><div class="header"><span class="name">${escapeHtml(config.name ?? "Theatre")}</span></div>
 <div class="stage placeholder"></div></div>`;
     this.el(".placeholder").textContent = text;
     this.#built = false;

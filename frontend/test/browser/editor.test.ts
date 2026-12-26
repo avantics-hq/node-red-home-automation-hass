@@ -44,7 +44,7 @@ const stub = (tag: string, devices: object = DEVICES) => page.evaluate((t, d) =>
 describe("visual editors", () => {
   it("offer every option each card takes, actions included for the summary", async () => {
     assert.deepEqual(await fields("nrha-channel-card"), ["device_id", "name", "show_name", "ready_temperature"]);
-    assert.deepEqual(await fields("nrha-theatre-card"), ["device_id", "name", "show_name", "labels"]);
+    assert.deepEqual(await fields("nrha-theatre-card"), ["device_id", "name", "show_name", "labels", "devices"]);
     assert.deepEqual(await fields("nrha-summary-card"), ["device_ids", "name", "show_name", "tap_action", "hold_action", "double_tap_action"]);
   });
 

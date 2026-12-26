@@ -22,12 +22,12 @@ const ACTIVITIES = {
 
 type StateMap = Record<string, string | [string, Record<string, unknown>]>;
 
-function harness(width: number, bundle: string): string {
+function harness(width: number, bundle: string, extra: Record<string, unknown> = {}, hostHeight = 520): string {
   const entities = Object.fromEntries(ROLES.map((r) => [r, `x.lounge_theatre_${r}`]));
   return `<!doctype html><html><head><style>
   body{margin:0;padding:16px;background:#f2f2f2;font-family:sans-serif}
   body.dark{background:#111;--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--card-background-color:#1c1c1c;--divider-color:rgba(255,255,255,.12)}
-  #host{width:${width}px;height:520px}
+  #host{width:${width}px;height:${hostHeight}px}
   </style></head><body><div id="host"></div>
   <script type="module">${bundle}
   const channel = { entry_id: "e", title: "Theatre", device_id: "dev", channel: "theatre", base_topic: null, entities: ${JSON.stringify(entities)} };
@@ -44,7 +44,7 @@ function harness(width: number, bundle: string): string {
       callService: async (domain, service, data) => { window.calls.push({ domain, service, data }); } };
   };
   const card = document.createElement("${TAG}");
-  card.setConfig({ type: "custom:${TAG}", device_id: "dev", labels: { playstation: "PS5" } });
+  card.setConfig(${JSON.stringify({ type: `custom:${TAG}`, device_id: "dev", labels: { playstation: "PS5" }, ...extra })});
   document.getElementById("host").append(card);
   window.card = card;
   </script></body></html>`;
@@ -79,10 +79,10 @@ before(async () => {
 after(async () => { await browser.close(); });
 
 /** A page with the card, once it shows `ready` (its controls, unless a test expects otherwise). */
-async function open(width: number, states: StateMap, ready = ".controls"): Promise<Page> {
+async function open(width: number, states: StateMap, ready = ".controls", extra: Record<string, unknown> = {}, hostHeight = 520): Promise<Page> {
   const page = await browser.newPage();
-  await page.setViewport({ width: width + 32, height: 560 });
-  await page.setContent(harness(width, bundle));
+  await page.setViewport({ width: width + 32, height: hostHeight + 40 });
+  await page.setContent(harness(width, bundle, extra, hostHeight));
   await setStates(page, states);
   await page.waitForFunction((t, r) => document.querySelector(t)!.shadowRoot!.querySelector(r) !== null, {}, TAG, ready);
   return page;
@@ -134,6 +134,74 @@ for (const width of [320, 600]) {
     });
   });
 }
+
+/** Sections rows: 5 rows of 56 px with 8 px gaps. */
+const COMPACT_HEIGHT = 5 * 56 + 4 * 8;
+
+for (const width of [320, 600]) {
+  describe(`compact theatre (devices: details) at ${width} px`, () => {
+    it("fits five grid rows in every state, keeps every region in place, and leaves nothing empty or small (R1, R2, R5, R9)", async () => {
+      const page = await open(width, SCENARIOS["ready"]!, ".controls", { devices: "details" }, COMPACT_HEIGHT);
+      const grid = await page.evaluate((t) => (document.querySelector(t) as unknown as { getGridOptions(): Record<string, number> }).getGridOptions(), TAG);
+      assert.deepEqual(grid, { columns: 12, rows: 5, min_columns: 6, min_rows: 5, max_rows: 5 });
+      const baseline = await boxes(page);
+      const problems: string[] = [];
+      for (const [name, states] of Object.entries(SCENARIOS)) {
+        await setStates(page, states);
+        assert.deepEqual(await boxes(page), baseline, `${name} moved a region`);
+        const spill = await page.evaluate((t) => { const c = document.querySelector(t)!.shadowRoot!.querySelector<HTMLElement>(".card")!; return c.scrollHeight - c.clientHeight; }, TAG);
+        if (spill > 0) problems.push(`${name}: spills by ${spill} px`);
+        problems.push(...(await emptyRegions(page)).map((r) => `${name}: empty ${r}`));
+        problems.push(...(await smallTargets(page)).map((t) => `${name}: small ${t}`));
+        await page.screenshot({ path: `${SHOTS}/theatre-compact-${width}-${name}.png` });
+      }
+      assert.equal(await page.evaluate((t) => document.querySelector(t)!.shadowRoot!.querySelector(".stage .tiles"), TAG), null, "no tiles on the card");
+      assert.deepEqual(problems, []);
+      await page.close();
+    });
+  });
+}
+
+describe("compact theatre's Devices sheet", () => {
+  const sheet = (page: Page) => page.evaluate((t) => {
+    const root = document.querySelector(t)!.shadowRoot!;
+    const dialog = root.querySelector<HTMLDialogElement>("dialog.sheet")!;
+    return { open: dialog.open, title: dialog.querySelector("h2")!.textContent, tiles: [...dialog.querySelectorAll(".tile")].map((tile) => tile.getAttribute("aria-label")),
+      focus: root.activeElement?.className ?? null };
+  }, TAG);
+
+  it("opens from the header's Devices button with each device's state, and closes by Escape, Close or the backdrop, returning focus (R10, R14)", async () => {
+    const page = await open(390, SCENARIOS["failed"]!, ".controls", { devices: "details" }, COMPACT_HEIGHT);
+    assert.equal((await sheet(page)).open, false);
+    await click(page, ".devices");
+    const shown = await sheet(page);
+    assert.equal(shown.open, true);
+    assert.equal(shown.title, "Theatre devices");
+    assert.deepEqual(shown.tiles, ["Display: Ready", "AVR: Ready", "Source: No answer", "Lighting: Ready", "Backlighting: Ready"]);
+    await page.keyboard.press("Escape");
+    assert.deepEqual([(await sheet(page)).open, (await sheet(page)).focus], [false, "iconbtn devices"]);
+    await click(page, ".devices");
+    await click(page, ".sheet .close");
+    assert.equal((await sheet(page)).open, false);
+    await click(page, ".devices");
+    const corner = await page.evaluate((t) => { const r = document.querySelector(t)!.shadowRoot!.querySelector("dialog.sheet")!.getBoundingClientRect(); return { x: r.x + 4, y: r.y + 4 }; }, TAG);
+    await page.mouse.click(corner.x - 20, corner.y - 20);
+    assert.equal((await sheet(page)).open, false, "a press on the backdrop closes it");
+    assert.deepEqual(await page.evaluate("window.calls"), [], "opening the sheet sends nothing");
+    await page.close();
+  });
+
+  it("keeps today's layout by default, and refuses an unknown devices value", async () => {
+    const page = await open(390, SCENARIOS["ready"]!);
+    assert.deepEqual(await page.evaluate((t) => { const r = document.querySelector(t)!.shadowRoot!; return [r.querySelectorAll(".stage .tile").length, r.querySelector(".devices")]; }, TAG), [5, null]);
+    const message = await page.evaluate((t) => {
+      const card = document.createElement(t) as HTMLElement & { setConfig(config: object): void };
+      try { card.setConfig({ type: `custom:${t}`, device_id: "dev", devices: "hidden" }); return "accepted"; } catch (error) { return (error as Error).message; }
+    }, TAG);
+    assert.match(message, /^devices: tiles/);
+    await page.close();
+  });
+});
 
 describe("theatre controls", () => {
   it("fills the activity the node reports ready, and outlines one it is still switching to (R6)", async () => {

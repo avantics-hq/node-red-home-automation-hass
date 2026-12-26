@@ -78,6 +78,8 @@ type: custom:nrha-theatre-card
 device_id: <the theatre controller's device>
 labels:              # optional: names for the node's screen and source ids
   playstation: PS5
+  projector: Cinema
+devices: details     # optional: device tiles behind a Devices button, 5 rows; default tiles, 8 rows
 ```
 
 - **The activity and its devices.** The node's phase, the activity it reports

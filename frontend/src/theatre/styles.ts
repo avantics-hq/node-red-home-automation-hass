@@ -25,4 +25,14 @@ export const THEATRE_STYLE = `${BASE_STYLE}
 .opt[aria-checked=true]:not(.settled){box-shadow:inset 0 0 0 2px var(--nrha-focus)}
 .opt:disabled{opacity:.45;cursor:default}
 .placeholder{display:grid;place-items:center;padding:24px;text-align:center;color:var(--nrha-muted);font-size:14px;line-height:20px}
+/* devices: details. The tiles live in the Devices sheet and the stage holds only the activity, so the card is 5 grid rows. */
+.card.compact{min-height:0}
+.compact .stage{flex:1 1 0;min-height:0;padding:0 12px 4px}
+.compact .label{font-size:26px;line-height:34px;height:34px}
+.sheet{border:0;border-radius:16px;padding:16px;width:min(360px,calc(100vw - 32px));background:var(--nrha-bg);color:var(--nrha-fg);
+  font-family:var(--ha-font-family-body,Roboto,'Helvetica Neue',Arial,sans-serif);box-shadow:0 8px 28px rgba(0,0,0,.28)}
+.sheet::backdrop{background:rgba(0,0,0,.32)}
+.sheet h2{margin:0 0 12px;font-size:16px;font-weight:500;line-height:24px}
+.sheet .actions{display:flex;justify-content:flex-end;margin-top:12px}
+.sheet .close{height:40px;min-width:80px;border:0;border-radius:20px;background:var(--nrha-ctl);color:var(--nrha-fg);font:inherit;font-size:14px;cursor:pointer}
 `;

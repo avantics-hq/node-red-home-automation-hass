@@ -68,8 +68,13 @@ export const THEATRE_FORM = form("nrha-theatre-card", [
   { name: "device_id", required: true, selector: { device: { filter: THEATRE_DEVICES } } },
   ...NAME,
   { name: "labels", selector: { object: {} } },
-], { device_id: "Theatre controller", ...NAME_LABELS, labels: "Labels" }, {
+  { name: "devices", default: "tiles", selector: { select: { mode: "dropdown", options: [
+    { value: "tiles", label: "Tiles on the card (8 rows)" },
+    { value: "details", label: "Behind a Devices button (compact, 5 rows)" },
+  ] } } },
+], { device_id: "Theatre controller", ...NAME_LABELS, labels: "Labels", devices: "Devices" }, {
   name: "Leave empty for the node's name",
+  devices: "Where the five device tiles go. Either way the header dot shows when a device isn't ready.",
   labels: "Names for the theatre's screen and source ids, for example playstation: PS5. The theatre publishes ids, not names.",
 });
 
