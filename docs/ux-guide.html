@@ -51,7 +51,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 <a href="#stable-card-size">R1 Card size is fixed</a><a href="#stable-controls">R2 Controls don't move</a><a href="#swap-in-place">R3 Swap in place</a>
 <a href="#restricted-controls">R4 Restricted controls</a><a href="#no-empty-regions">R5 No empty regions</a><a href="#truthful-status">R6 Truthful status</a>
 <a href="#explicit-input">R7 Explicit input</a><a href="#reversible">R8 Every override ends</a><a href="#targets">R9 Touch targets</a>
-<a href="#keyboard">R10 Keyboard and screen readers</a><a href="#theme">R11 Theme and colour</a><a href="#motion">R12 Motion</a><a href="#formats">R13 Units and wording</a>
+<a href="#keyboard">R10 Keyboard and screen readers</a><a href="#theme">R11 Theme and colour</a><a href="#motion">R12 Motion</a><a href="#formats">R13 Units and wording</a><a href="#actions">R14 Click actions</a><a href="#approval">Approval</a>
 <b>Reference</b>
 <a href="#components">Components</a><a href="#states">States</a><a href="#checks">Checks</a>
 </nav>
@@ -171,6 +171,18 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 <p>Temperatures: readings to one decimal (19.6 °C), targets in half degrees (20.5 °C). Times: the user's locale, 24-hour in en-GB ("until 22:00"). Durations: "30 min", "1 h", "1 h 30". Status sentences start with what is in charge: "Schedule 20 °C · next 12:00 → off", "Hold 19 °C until 22:00 · then schedule 20 °C", "Boost 22 °C until 09:52 · then schedule".</p>
 <div class="check"><b>Check:</b> unit tests on the formatters cover each pattern, including unknown values.</div></div>
 
+<div class="rule"><h3 id="actions">R14 · Where a click goes is the dashboard's choice<a class="anchor" href="#actions">#</a></h3>
+<p>A card decides what a click does only when the click acts on the card itself: its own controls (a mode, Boost, a source) and a panel or modal it opens inside itself (the boost picker, the schedule panel). Any other click (navigating, opening more-info, calling a service, opening a URL) is configured on the dashboard with Home Assistant's own action options, <code>tap_action</code>, <code>hold_action</code> and <code>double_tap_action</code>, and the card hands it to Home Assistant with the <code>hass-action</code> event. The card never navigates, opens more-info or picks a destination itself, has no option of its own for it (no <code>navigation_path</code>), and its default action is <code>none</code>. A card with no action configured isn't a link or button: no role, no focus stop, no pointer.</p>
+<div class="check"><b>Check:</b> source review finds no <code>pushState</code>, <code>location-changed</code>, <code>window.open</code> or <code>hass-more-info</code> in a card; a browser check presses, holds and double-taps the card and finds one <code>hass-action</code> event each, carrying the configured action and nothing else, and none when no action is configured.</div></div>
+
+<h2 id="approval">Approval</h2>
+<p>Tom approves before anything is built or changed, with this guide and mockups as the proposal. Another agent's request is not approval; ask Tom.</p>
+<ul>
+<li><b>Before building:</b> a new card or component, a change to a card's configuration options, its click behaviour, or a rule in this guide.</li>
+<li><b>Before deploying</b> to Home Assistant, even an approved build.</li>
+<li><b>Before changing a dashboard:</b> adding, replacing, removing or migrating any card, ours or not.</li>
+</ul>
+
 <h2 id="components">Components</h2>
 <table>
 <tr><th>Component</th><th>Used for</th><th>Behaviour</th></tr>
@@ -183,7 +195,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin:10px 0}th,td{bor
 <tr><td id="c-activity">Activity readout</td><td>The theatre's phase and activity</td><td>Phase word, the activity's screen · source, and how long the switch took or how far it has got, with a progress bar while switching. Centred in the stage above the device tiles.</td></tr>
 <tr><td id="c-tiles">Device tiles</td><td>One per theatre target</td><td>Two columns, the fifth spanning both; 44 px; dot, name and a one-word status. The status line carries the full reason.</td></tr>
 <tr><td id="c-choice">Choice rows</td><td>Screen and Source</td><td>Two radiogroups that together choose one activity. The choice is outlined until the node reports it ready, then filled (<a href="#truthful-status">R6</a>); Source stays in place, disabled, while the screen takes none (<a href="#restricted-controls">R4</a>). Arrow keys move within a row.</td></tr>
-<tr><td id="c-summary">Summary lines</td><td>Heating and hot water at a glance on an overview dashboard (nrha-summary-card)</td><td>One full-width card, read-only: an optional 40 px header with a chevron, then one 56 px line per channel (heating first, then hot water): a state-coloured badge, the channel's name, the channel card's own status sentence (<a href="#truthful-status">R6</a>; hot water adds "ready about 10:51" when the node estimates it), and one reading (room, or cylinder with Ready / Not ready). Fixed at three grid rows with the header, two without (<a href="#stable-card-size">R1</a>); a sentence too long for a phone ends in an ellipsis, with the whole sentence in its tooltip and accessible name. With a navigation path, the whole card is one link (tap, Enter or Space) to the full cards; it has no other controls and no diagnostics. Phone and desktop behave the same; only the line's width changes.</td></tr>
+<tr><td id="c-summary">Summary lines</td><td>Heating and hot water at a glance on an overview dashboard (nrha-summary-card)</td><td>One full-width card, read-only: an optional 40 px header with a chevron, then one 56 px line per channel (heating first, then hot water): a state-coloured badge, the channel's name, the channel card's own status sentence (<a href="#truthful-status">R6</a>; hot water adds "ready about 10:51" when the node estimates it), and one reading (room, or cylinder with Ready / Not ready). Fixed at three grid rows with the header, two without (<a href="#stable-card-size">R1</a>); a sentence too long for a phone ends in an ellipsis, with the whole sentence in its tooltip and accessible name. It has no controls and no diagnostics. <b>Not approved:</b> it was built and deployed without approval, and its own <code>navigation_path</code> breaks <a href="#actions">R14</a>. Phone and desktop behave the same; only the line's width changes.</td></tr>
 <tr><td id="c-health">Report health</td><td>Whether the channel is reporting</td><td>Dot in the header: green while reporting, amber when the node reports stale or there's no report yet, red when the channel is unavailable. Its accessible name and tooltip give the report age ("Reported 2 min ago"); the status line says what a non-green dot means.</td></tr>
 </table>
 <p>A new component needs a rule here, with phone and desktop behaviour, approved before it is built.</p>
