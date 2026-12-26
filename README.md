@@ -46,6 +46,22 @@ with the node's answer:
 | `node_red_home_automation.set_mode` | `device_id`, `mode` (`auto`, `heat` or `off`) |
 | `node_red_home_automation.set_target` | `device_id`, `temperature` (heating only) |
 
+### Summary: `custom:nrha-summary-card`
+
+```yaml
+type: custom:nrha-summary-card
+navigation_path: /dashboard-home/heating-and-hot-water   # optional: tap opens the full cards
+# device_ids: [<heating device>, <hot water device>]    # optional; default: first heating, first hot water
+# name: Heating & hot water                              # optional header text
+# show_name: false                                       # optional: no header, two grid rows instead of three
+```
+
+One full-width, read-only line per channel for an overview dashboard: the same
+status sentence as the channel card (unavailable, no recent report, no report
+yet, hold, boost, schedule and its off period), the room temperature for
+heating, and the cylinder and whether it's ready for hot water. It sends no
+requests; with `navigation_path` the whole card opens the full controls.
+
 ### Theatre: `custom:nrha-theatre-card`
 
 ```yaml

@@ -178,6 +178,14 @@ export function boostBlocked(view: ChannelView): string | null {
   return null;
 }
 
+/** Whether the hot water is ready and, if not, when it should be: "Ready", "Not ready · about 10:51". */
+export function readinessOf(view: ChannelView, now: Date, clock: (date: Date) => string): string {
+  const off = view.mode === "off" || view.unavailable;
+  if (view.ready === true) return "Ready";
+  if (view.readyAt && !off && view.readyAt > now && (view.calling !== false || view.boost)) return `Not ready · about ${clock(view.readyAt)}`;
+  return view.ready === false ? "Not ready · no estimate" : "Readiness unknown";
+}
+
 export type Health = "ok" | "warn" | "fail";
 
 /** The header dot: green while reporting, amber when stale or never reported, red when unavailable (R6). */

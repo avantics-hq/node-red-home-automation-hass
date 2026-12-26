@@ -10,7 +10,7 @@ import { svgIcon } from "./icons.ts";
 import { RequestWatch, newRequestId, type Failure } from "./request.ts";
 import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
-import { afterOverride, boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, thenWords, type ChannelView, type Mode } from "./view.ts";
+import { afterOverride, boostBlocked, boostMissing, healthOf, overriding, readChannel, readinessOf, statusOf, thenWords, type ChannelView, type Mode } from "./view.ts";
 
 /** The node answers every request within 90 s: up to 3 sends, 30 s each (node 8.2.1). A little more, for the answer to reach the card. */
 const ANSWER_MS = 95_000;
@@ -559,15 +559,9 @@ export class NrhaChannelCard extends HTMLElement {
     this.renderAction(view, "Cylinder");
     this.renderReadout(view.cylinderC, "—");
     this.el(".sub").textContent = ready === undefined ? "Ready threshold not set" : `Ready at ${formatReading(ready)}`;
-    const off = view.mode === "off" || view.unavailable;
-    const clock = clockFormatter(this.language());
     // One line says whether the water is ready and, if not, when it should be.
     const readiness = this.el(".readiness");
-    readiness.textContent =
-      view.ready === true ? "Ready"
-      : view.readyAt && !off && view.readyAt > now && (view.calling !== false || view.boost) ? `Not ready · about ${clock(view.readyAt)}`
-      : view.ready === false ? "Not ready · no estimate"
-      : "Readiness unknown";
+    readiness.textContent = readinessOf(view, now, clockFormatter(this.language()));
     readiness.classList.toggle("ready", view.ready === true);
   }
 
