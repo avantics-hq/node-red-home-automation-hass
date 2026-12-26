@@ -1,7 +1,8 @@
 // Translate a theatre state contract's Home Assistant entities into a neutral
 // view, and decide what the theatre card says about it. The node owns the
-// activity, its phase and each target's health; the card's configuration only
-// says how its activities read as a screen and a source. No DOM here.
+// activity, its phase, each target's health and each activity's screen and
+// source (its profiles, node 8.3.0); the card's configuration only renames
+// them. No DOM here.
 
 import type { ChannelInfo, HassEntity, TheatreRole } from "../hass.ts";
 import type { Failure } from "../request.ts";
@@ -30,22 +31,22 @@ export type Readiness = keyof typeof READINESS;
 const member = <T extends string>(table: Readonly<Record<T, true>>, value: unknown): value is T =>
   typeof value === "string" && Object.hasOwn(table, value);
 
-// ---------- the card's activity configuration ----------
+// ---------- the node's activity profiles ----------
 
 export type ScreenIcon = "off" | "tv" | "projector";
 
-/** One screen in the card's configuration: a single activity, or one per source. */
-export interface ScreenConfig {
-  readonly name: string;
-  readonly icon?: ScreenIcon;
-  readonly activity?: string;
-  readonly sources?: Readonly<Record<string, string>>;
+/** One activity as the node's profiles place it: the display's mode and the source it activates. */
+export interface Profile {
+  readonly display: string | null;
+  readonly source: string | null;
 }
 
 export interface Screen {
+  /** The node's display mode: off, tv, projector. */
+  readonly id: string;
   readonly name: string;
   readonly icon: ScreenIcon | null;
-  /** Source name to activity; empty for a screen with one activity. */
+  /** Source id to activity; empty for a screen with one activity. */
   readonly sources: ReadonlyMap<string, string>;
   /** The screen's one activity, when it has no sources. */
   readonly activity: string | null;
@@ -53,51 +54,87 @@ export interface Screen {
 
 export interface ActivityMap {
   readonly screens: readonly Screen[];
-  /** Every source name, in the order the configuration first names them. */
+  /** Every source id, in the order the node's activities first use them. */
   readonly sources: readonly string[];
+  readonly sourceNames: ReadonlyMap<string, string>;
   readonly activities: ReadonlyMap<string, { readonly screen: number; readonly source: string | null }>;
 }
 
-const ICONS: Readonly<Record<ScreenIcon, true>> = { off: true, tv: true, projector: true };
+/** Names for the node's ids, from the card's configuration: {playstation: "PS5"}. */
+export type Labels = Readonly<Record<string, string>>;
 
-/** The card's screens and sources, checked; throws with what is wrong. */
-export function activityMap(screens: unknown): ActivityMap {
-  if (!Array.isArray(screens) || screens.length < 2 || screens.length > 4) {
-    throw new Error("screens: list two to four screens, each with an activity or sources");
+const ICONS: Readonly<Record<ScreenIcon, true>> = { off: true, tv: true, projector: true };
+/** The node's display modes, in words; any other id is shown capitalised. */
+const SCREEN_NAMES: Readonly<Record<string, string>> = { off: "Off", tv: "TV", projector: "Projector" };
+const capitalised = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1).replaceAll(/[_-]+/g, " ");
+
+/** The card's labels, checked; throws with what is wrong. */
+export function readLabels(raw: unknown): Labels {
+  if (raw === undefined) return {};
+  const entries = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? Object.entries(raw) : null;
+  if (entries === null || entries.some(([, name]) => typeof name !== "string" || name === "")) {
+    throw new Error("labels: map the theatre's screen and source ids to names, for example playstation: PS5");
   }
-  const built: Screen[] = [];
+  return Object.fromEntries(entries);
+}
+
+/** The select's activities attribute (node 8.3.0), or null when the node doesn't publish it. */
+function readProfiles(raw: unknown): Readonly<Record<string, Profile>> | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const text = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+  return Object.fromEntries(Object.entries(raw).map(([activity, profile]) => {
+    const p = (typeof profile === "object" && profile !== null ? profile : {}) as { display?: unknown; source?: unknown };
+    return [activity, { display: text(p.display), source: text(p.source) }];
+  }));
+}
+
+/**
+ * The screens and sources the node's activities make, in the order the node offers
+ * them; throws with what the card can't show, so it never sends a request the node
+ * would refuse.
+ */
+export function activityMap(profiles: Readonly<Record<string, Profile>> | null, options: readonly string[], labels: Labels): ActivityMap {
+  if (profiles === null) throw new Error("The theatre doesn't publish its activities' screens and sources: it needs node 8.3.0 or later");
+  const screens: { id: string; sources: Map<string, string>; activity: string | null }[] = [];
   const sources: string[] = [];
   const activities = new Map<string, { screen: number; source: string | null }>();
-  const claim = (activity: unknown, screen: number, source: string | null): string => {
-    if (typeof activity !== "string" || activity === "") throw new Error(`screens: ${built.length + 1} names an activity that isn't text`);
-    if (activities.has(activity)) throw new Error(`screens: activity ${activity} appears twice`);
-    activities.set(activity, { screen, source });
-    return activity;
-  };
-  for (const [index, raw] of (screens as unknown[]).entries()) {
-    const config = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<Record<keyof ScreenConfig, unknown>>;
-    if (typeof config.name !== "string" || config.name === "") throw new Error(`screens: screen ${index + 1} needs a name`);
-    if (config.icon !== undefined && !member(ICONS, config.icon)) throw new Error(`screens: ${config.name}'s icon is off, tv or projector`);
-    const hasSources = config.sources !== undefined;
-    if (hasSources === (config.activity !== undefined)) throw new Error(`screens: ${config.name} needs an activity or sources, not both`);
-    const bySource = new Map<string, string>();
-    if (hasSources) {
-      const entries = typeof config.sources === "object" && config.sources !== null ? Object.entries(config.sources) : [];
-      if (entries.length === 0) throw new Error(`screens: ${config.name}'s sources map source names to activities`);
-      for (const [source, activity] of entries) {
-        bySource.set(source, claim(activity, index, source));
-        if (!sources.includes(source)) sources.push(source);
-      }
+  const unplaced: string[] = [];
+  for (const activity of options) {
+    const profile = profiles[activity];
+    if (!profile || profile.display === null) {
+      unplaced.push(activity);
+      continue;
     }
-    built.push({
-      name: config.name,
-      icon: member(ICONS, config.icon) ? config.icon : null,
-      sources: bySource,
-      activity: hasSources ? null : claim(config.activity, index, null),
-    });
+    let screen = screens.find((s) => s.id === profile.display);
+    if (!screen) {
+      screen = { id: profile.display, sources: new Map(), activity: null };
+      screens.push(screen);
+    }
+    const index = screens.indexOf(screen);
+    const clash = profile.source === null ? screen.activity ?? [...screen.sources.values()][0] : screen.activity ?? screen.sources.get(profile.source);
+    if (clash !== undefined) throw new Error(`The theatre's ${activity} and ${clash} both show ${profile.display}${profile.source ? ` with ${profile.source}` : ""}`);
+    if (profile.source === null) screen.activity = activity;
+    else {
+      screen.sources.set(profile.source, activity);
+      if (!sources.includes(profile.source)) sources.push(profile.source);
+    }
+    activities.set(activity, { screen: index, source: profile.source });
   }
-  if (sources.length > 4) throw new Error("screens: name at most four sources");
-  return { screens: built, sources, activities };
+  if (unplaced.length > 0) throw new Error(`The theatre doesn't say which screen these activities use: ${unplaced.join(", ")}`);
+  if (screens.length < 2 || screens.length > 4) throw new Error(`The theatre's activities use ${screens.length} screens; the card shows two to four`);
+  if (sources.length > 4) throw new Error(`The theatre's activities use ${sources.length} sources; the card shows up to four`);
+  return {
+    screens: screens.map((s) => ({
+      id: s.id,
+      name: labels[s.id] ?? SCREEN_NAMES[s.id] ?? capitalised(s.id),
+      icon: member(ICONS, s.id) ? s.id : null,
+      sources: s.sources,
+      activity: s.activity,
+    })),
+    sources,
+    sourceNames: new Map(sources.map((s) => [s, labels[s] ?? capitalised(s)])),
+    activities,
+  };
 }
 
 /** The activity a screen and source choose: the screen's one activity, or its activity for that source. */
@@ -108,20 +145,12 @@ export function activityFor(map: ActivityMap, screen: number, source: string | n
   return source === null ? null : (chosen.sources.get(source) ?? null);
 }
 
-/** "TV · Shield", "Off", or null for an activity the configuration doesn't name. */
+/** "TV · Shield", "Off", or null for an activity the node doesn't place. */
 export function activityLabel(map: ActivityMap, activity: string | null): string | null {
   const at = activity === null ? undefined : map.activities.get(activity);
   if (!at) return null;
   const screen = map.screens[at.screen]?.name ?? "";
-  return at.source === null ? screen : `${screen} · ${at.source}`;
-}
-
-/** The node's activities the configuration doesn't name, and names the node doesn't offer. */
-export function mismatches(map: ActivityMap, options: readonly string[]): { unnamed: string[]; unknown: string[] } {
-  return {
-    unnamed: options.filter((o) => !map.activities.has(o)),
-    unknown: [...map.activities.keys()].filter((a) => !options.includes(a)),
-  };
+  return at.source === null ? screen : `${screen} · ${map.sourceNames.get(at.source) ?? at.source}`;
 }
 
 // ---------- the node's state ----------
@@ -140,6 +169,8 @@ export interface TheatreView {
   /** The contract node is offline, so Home Assistant shows its entities unavailable. */
   readonly unavailable: boolean;
   readonly options: readonly string[];
+  /** Each activity's screen and source, from the node's profiles; null before node 8.3.0. */
+  readonly profiles: Readonly<Record<string, Profile>> | null;
   readonly desired: string | null;
   readonly current: string | null;
   readonly phase: Phase | null;
@@ -182,6 +213,7 @@ export function readTheatre(info: ChannelInfo, states: States): TheatreView {
   return {
     unavailable: select === undefined || select.state === "unavailable",
     options: Array.isArray(options) ? options.filter((o): o is string => typeof o === "string") : [],
+    profiles: readProfiles(select?.attributes["activities"]),
     desired: known(select?.state),
     current: known(entity("current")?.state),
     phase: member(PHASES, phaseState) ? phaseState : null,

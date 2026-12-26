@@ -11,11 +11,14 @@ const TAG = "nrha-theatre-card";
 const { boxes, smallTargets, click, state } = helpers(TAG);
 const ROLES = ["activity", "current", "phase", "availability", "failure", "display_health", "avr_health", "source_health", "lighting_health", "backlighting_health"];
 const OPTIONS = ["off", "tv_shield", "tv_ps5", "projector_shield", "projector_ps5"];
-const SCREENS = [
-  { name: "Off", icon: "off", activity: "off" },
-  { name: "TV", icon: "tv", sources: { Shield: "tv_shield", PS5: "tv_ps5" } },
-  { name: "Projector", icon: "projector", sources: { Shield: "projector_shield", PS5: "projector_ps5" } },
-];
+/** The select's activities attribute, as node 8.3.0 publishes the lounge theatre's profiles. */
+const ACTIVITIES = {
+  off: { display: "off", source: null, avrSource: null },
+  tv_shield: { display: "tv", source: "shield", avrSource: "shield" },
+  tv_ps5: { display: "tv", source: "playstation", avrSource: "playstation" },
+  projector_shield: { display: "projector", source: "shield", avrSource: "shield" },
+  projector_ps5: { display: "projector", source: "playstation", avrSource: "playstation" },
+};
 
 type StateMap = Record<string, string | [string, Record<string, unknown>]>;
 
@@ -41,13 +44,13 @@ function harness(width: number, bundle: string): string {
       callService: async (domain, service, data) => { window.calls.push({ domain, service, data }); } };
   };
   const card = document.createElement("${TAG}");
-  card.setConfig({ type: "custom:${TAG}", device_id: "dev", screens: ${JSON.stringify(SCREENS)} });
+  card.setConfig({ type: "custom:${TAG}", device_id: "dev", labels: { playstation: "PS5" } });
   document.getElementById("host").append(card);
   window.card = card;
   </script></body></html>`;
 }
 
-const select = (activity: string): [string, Record<string, unknown>] => [activity, { options: OPTIONS }];
+const select = (activity: string): [string, Record<string, unknown>] => [activity, { options: OPTIONS, activities: ACTIVITIES }];
 const phase = (name: string, degraded: unknown[] = [], startedAt: string | null = "2026-12-24T18:00:00Z", completedAt: string | null = "2026-12-24T18:00:29Z") =>
   [name, { startedAt, completedAt, degraded }] as [string, Record<string, unknown>];
 const healthy = { display_health: "ready", avr_health: "ready", source_health: "ready", lighting_health: "ready", backlighting_health: "ready" };
@@ -160,16 +163,17 @@ describe("theatre controls", () => {
     const page = await open(390, SCENARIOS["off"]!);
     assert.deepEqual(await options(page), ["Off:filled", "TV:-", "Projector:-", "Shield:-:disabled", "PS5:-:disabled"]);
     await setStates(page, SCENARIOS["ready"]!);
-    await click(page, ".opt[data-source='PS5']");
+    await click(page, ".opt[data-source='playstation']");
     assert.deepEqual(await page.evaluate("window.calls"), [
       { domain: "select", service: "select_option", data: { entity_id: "x.lounge_theatre_activity", option: "tv_ps5" } },
     ]);
     await page.close();
   });
 
-  it("disables every choice while the controller is unavailable, and moves within a row by arrow keys", async () => {
-    const page = await open(390, SCENARIOS["unavailable"]!);
-    assert.ok((await options(page)).every((o) => o.endsWith(":disabled")));
+  it("disables every choice while the controller is unavailable, keeping the node's last screens, and moves within a row by arrow keys", async () => {
+    const page = await open(390, SCENARIOS["ready"]!);
+    await setStates(page, SCENARIOS["unavailable"]!);
+    assert.deepEqual(await options(page), ["Off:-:disabled", "TV:-:disabled", "Projector:-:disabled", "Shield:-:disabled", "PS5:-:disabled"]);
     await setStates(page, SCENARIOS["ready"]!);
     await page.evaluate((t) => { document.querySelector(t)!.shadowRoot!.querySelector<HTMLElement>(".opt[data-screen='1']")!.focus(); }, TAG);
     await page.keyboard.press("ArrowRight");
@@ -178,10 +182,27 @@ describe("theatre controls", () => {
     await page.close();
   });
 
-  it("says when its screens don't match the node's activities, rather than sending a request the node refuses", async () => {
-    const page = await open(390, { ...SCENARIOS["ready"]!, activity: ["tv_shield", { options: [...OPTIONS, "radio"] }] }, ".placeholder");
-    await page.waitForFunction((t) => document.querySelector(t)!.shadowRoot!.querySelector(".placeholder")!.textContent !== "Loading…", {}, TAG);
-    assert.match((await state(page, ".placeholder")).text, /don't place these theatre activities: radio/);
+  it("says what it can't show rather than guessing or sending a request the node refuses", async () => {
+    const placeholder = async (states: StateMap): Promise<string> => {
+      const page = await open(390, states, ".placeholder");
+      await page.waitForFunction((t) => document.querySelector(t)!.shadowRoot!.querySelector(".placeholder")!.textContent !== "Loading…", {}, TAG);
+      const text = (await state(page, ".placeholder")).text;
+      await page.close();
+      return text;
+    };
+    assert.match(await placeholder({ ...SCENARIOS["ready"]!, activity: ["tv_shield", { options: [...OPTIONS, "radio"], activities: ACTIVITIES }] }),
+      /doesn't say which screen these activities use: radio/);
+    assert.match(await placeholder({ ...SCENARIOS["ready"]!, activity: ["tv_shield", { options: OPTIONS }] }), /needs node 8\.3\.0 or later/);
+    assert.match(await placeholder(SCENARIOS["unavailable"]!), /^Unavailable: the theatre controller isn't running$/, "loaded while the controller is offline");
+  });
+
+  it("refuses the old screens configuration, so a card can't silently drop it", async () => {
+    const page = await open(390, SCENARIOS["ready"]!);
+    const message = await page.evaluate((t) => {
+      const card = document.createElement(t) as HTMLElement & { setConfig(config: object): void };
+      try { card.setConfig({ type: `custom:${t}`, device_id: "dev", screens: [] }); return "accepted"; } catch (error) { return (error as Error).message; }
+    }, TAG);
+    assert.match(message, /screens is no longer used/);
     await page.close();
   });
 });

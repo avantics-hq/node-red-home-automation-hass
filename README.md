@@ -51,27 +51,24 @@ with the node's answer:
 ```yaml
 type: custom:nrha-theatre-card
 device_id: <the theatre controller's device>
-screens:
-  - name: "Off"
-    icon: "off"
-    activity: "off"
-  - name: TV
-    icon: tv
-    sources: { Shield: tv_shield, PS5: tv_ps5 }
-  - name: Projector
-    icon: projector
-    sources: { Shield: projector_shield, PS5: projector_ps5 }
+labels:              # optional: names for the node's screen and source ids
+  playstation: PS5
 ```
 
 - **The activity and its devices.** The node's phase, the activity it reports
   (or is switching to), how long the switch took, and a tile per device
   (display, AVR, source, lighting, backlighting) from its health sensor.
-- **Screen and Source choose one activity.** `screens` places each of the
-  node's activities under a screen and, for a screen with several, a source:
-  the node doesn't publish its activity profiles. The card refuses screens that
-  don't place exactly the node's activities. Source stays in place, disabled,
-  while the screen is Off. The choice is outlined until the node reports it
-  ready, then filled. Requests go through the node's own activity select.
+- **Screen and Source choose one activity.** The card builds both rows from
+  the activity profiles the node publishes (node 8.3.0 or later): each
+  activity's display and source, as the Requested activity select's
+  `activities` attribute. A profile redeploy changes the card with no edit.
+  The node publishes ids, not names: screens `off`, `tv` and `projector` read
+  as Off, TV and Projector, any other id is capitalised, and `labels` renames
+  any of them. The card says what it can't show (an activity without a
+  screen, two activities on one screen and source, an older node) instead of
+  guessing. Source stays in place, disabled, while the screen is Off. The
+  choice is outlined until the node reports it ready, then filled. Requests go
+  through the node's own activity select.
 
 These follow the node package's contracts rather than reconstructing node state
 in Home Assistant.

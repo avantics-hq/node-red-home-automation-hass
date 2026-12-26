@@ -8,8 +8,8 @@ import { svgIcon } from "../icons.ts";
 import type { Failure } from "../request.ts";
 import { THEATRE_STYLE } from "./styles.ts";
 import {
-  TARGETS, TARGET_NAMES, activityFor, activityLabel, activityMap, choiceOf, healthOf, mismatches, phaseOf, progressOf, readTheatre,
-  sourceBlocked, sourceForScreen, statusOf, switching, targetOf, type ActivityMap, type ScreenConfig, type TheatreView,
+  TARGETS, TARGET_NAMES, activityFor, activityLabel, activityMap, choiceOf, healthOf, phaseOf, progressOf, readLabels, readTheatre,
+  sourceBlocked, sourceForScreen, statusOf, switching, targetOf, type ActivityMap, type Labels, type TheatreView,
 } from "./view.ts";
 
 /** How long the node may take to take a request (its desired activity changes once it does). */
@@ -20,8 +20,8 @@ export interface TheatreCardConfig {
   readonly device_id: string;
   readonly name?: string;
   readonly show_name?: boolean;
-  /** How the node's activities read as a screen and a source; the node doesn't publish its profiles. */
-  readonly screens: readonly ScreenConfig[];
+  /** Names for the node's screen and source ids, e.g. {playstation: "PS5"}; the node publishes ids, not names. */
+  readonly labels?: Labels;
 }
 
 interface Pending {
@@ -32,19 +32,16 @@ interface Pending {
 
 export class NrhaTheatreCard extends HTMLElement {
   static getStubConfig(): Partial<TheatreCardConfig> {
-    return {
-      device_id: "",
-      screens: [
-        { name: "Off", icon: "off", activity: "off" },
-        { name: "TV", icon: "tv", sources: { Shield: "tv_shield", PS5: "tv_ps5" } },
-        { name: "Projector", icon: "projector", sources: { Shield: "projector_shield", PS5: "projector_ps5" } },
-      ],
-    };
+    return { device_id: "" };
   }
 
   readonly #root: ShadowRoot;
   #config: TheatreCardConfig | null = null;
+  #labels: Labels = {};
+  /** Built from the node's profiles; rebuilt only when they, the options or the labels change. */
   #map: ActivityMap | null = null;
+  #mapKey: string | null = null;
+  #mapError: string | null = null;
   #hassObj: HomeAssistant | null = null;
   #channel: ChannelInfo | null = null;
   #resolving = false;
@@ -60,13 +57,16 @@ export class NrhaTheatreCard extends HTMLElement {
 
   setConfig(config: TheatreCardConfig): void {
     if (typeof config.device_id !== "string" || config.device_id === "") throw new Error("Choose a theatre: device_id is required");
-    const map = activityMap(config.screens);
+    if ("screens" in config) throw new Error("screens is no longer used: the card reads them from the theatre (node 8.3.0); rename with labels");
+    const labels = readLabels(config.labels);
     if (this.#config && this.#config.device_id !== config.device_id) {
       this.#channel = null;
       this.#resolveError = null;
     }
     this.#config = config;
-    this.#map = map;
+    this.#labels = labels;
+    this.#map = null;
+    this.#mapKey = null;
     this.#built = false;
     this.render();
   }
@@ -185,7 +185,7 @@ export class NrhaTheatreCard extends HTMLElement {
     <div class="row screens" role="radiogroup" aria-label="Screen" style="--n:${map.screens.length}">${map.screens.map((s, i) =>
       `<button class="opt" role="radio" aria-checked="false" data-screen="${i}">${s.icon ? svgIcon(s.icon) : ""}<span>${escapeHtml(s.name)}</span></button>`).join("")}</div>
     <div class="row sources" role="radiogroup" aria-label="Source" style="--n:${map.sources.length}">${map.sources.map((s) =>
-      `<button class="opt" role="radio" aria-checked="false" data-source="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("")}</div>
+      `<button class="opt" role="radio" aria-checked="false" data-source="${escapeHtml(s)}">${escapeHtml(map.sourceNames.get(s) ?? s)}</button>`).join("")}</div>
   </div>
 </div>`;
     for (const button of this.#root.querySelectorAll<HTMLButtonElement>(".opt[data-screen]")) {
@@ -212,12 +212,12 @@ export class NrhaTheatreCard extends HTMLElement {
 
   private render(): void {
     const config = this.#config;
-    const map = this.#map;
-    if (!config || !map) return;
+    if (!config) return;
     const view = this.view();
-    const problem = this.#resolveError ?? (view ? this.configProblem(map, view) : null);
-    if (!view || problem !== null) {
-      this.renderPlaceholder(config, problem ?? "Loading…");
+    const map = view ? this.mapFor(view) : null;
+    const problem = this.#resolveError ?? (view ? this.#mapError : null);
+    if (!view || !map || problem !== null) {
+      this.renderPlaceholder(config, problem ?? (view?.unavailable ? "Unavailable: the theatre controller isn't running" : "Loading…"));
       return;
     }
     if (!this.#built) this.build(map);
@@ -231,13 +231,25 @@ export class NrhaTheatreCard extends HTMLElement {
     this.renderControls(map, view);
   }
 
-  /** The configuration must name exactly the node's activities: a request for any other would be refused. */
-  private configProblem(map: ActivityMap, view: TheatreView): string | null {
-    if (view.options.length === 0) return null;
-    const { unnamed, unknown } = mismatches(map, view.options);
-    if (unknown.length > 0) return `The card's screens name activities the theatre doesn't have: ${unknown.join(", ")}`;
-    if (unnamed.length > 0) return `The card's screens don't place these theatre activities: ${unnamed.join(", ")}`;
-    return null;
+  /**
+   * The screens and sources from the node's profiles, rebuilt (and the controls with them)
+   * only when the profiles or options change. While the controller is offline Home Assistant
+   * may drop the attributes: the last map stays, so the card keeps its shape (R1).
+   */
+  private mapFor(view: TheatreView): ActivityMap | null {
+    if (view.unavailable && view.profiles === null) return this.#map;
+    const key = JSON.stringify([view.profiles, view.options]);
+    if (key === this.#mapKey) return this.#map;
+    this.#mapKey = key;
+    this.#built = false;
+    try {
+      this.#map = activityMap(view.profiles, view.options, this.#labels);
+      this.#mapError = null;
+    } catch (error) {
+      this.#map = null;
+      this.#mapError = error instanceof Error ? error.message : String(error);
+    }
+    return this.#map;
   }
 
   private renderHeader(config: TheatreCardConfig, view: TheatreView): void {
