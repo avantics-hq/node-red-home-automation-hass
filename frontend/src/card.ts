@@ -10,7 +10,7 @@ import { svgIcon } from "./icons.ts";
 import { RequestWatch, newRequestId, type Failure } from "./request.ts";
 import { DAYS, changes, hhmm, localNow, stepAt, type Day, type Step } from "./schedule.ts";
 import { STYLE } from "./styles.ts";
-import { afterOverride, boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, type ChannelView, type Mode } from "./view.ts";
+import { afterOverride, boostBlocked, boostMissing, healthOf, overriding, readChannel, statusOf, thenWords, type ChannelView, type Mode } from "./view.ts";
 
 /** The node answers every request within 90 s: up to 3 sends, 30 s each (node 8.2.1). A little more, for the answer to reach the card. */
 const ANSWER_MS = 95_000;
@@ -677,7 +677,8 @@ export class NrhaChannelCard extends HTMLElement {
     if (status.endable !== null) {
       end.textContent = "✕ End";
       end.dataset["kind"] = status.endable;
-      end.setAttribute("aria-label", status.endable === "boost" ? "End the boost" : "End the hold and return to the schedule");
+      const then = thenWords(view);
+      end.setAttribute("aria-label", `End the ${status.endable}${then ? ` and return to ${then === "schedule" ? "the schedule" : then}` : ""}`);
     }
   }
 

@@ -10,10 +10,19 @@ import { readWeek, type Week } from "./schedule.ts";
 export type Mode = "auto" | "heat" | "off";
 export type OverrideKind = "schedule" | "manual" | "hold" | "boost" | "off";
 
+/** What ending a hold or boost goes back to, as the node publishes it (then_mode, then_target_c). */
+export interface Then {
+  readonly mode: Mode;
+  /** Heat's setpoint on the heating channel; null otherwise. */
+  readonly targetC: number | null;
+}
+
 export interface Override {
   readonly kind: OverrideKind;
   readonly targetC: number | null;
   readonly end: Date | null;
+  /** Null while nothing is held or boosted, or when the node doesn't know. */
+  readonly then: Then | null;
 }
 
 export interface ChannelView {
@@ -100,6 +109,7 @@ export function readChannel(channel: ChannelInfo, states: States): ChannelView {
             kind: overrideKind,
             targetC: numberOf(override.attributes["target_c"]),
             end: dateOf(override.attributes["ends_at"]),
+            then: thenOf(override.attributes["then_mode"], override.attributes["then_target_c"]),
           }
         : null,
     ready: onOff(state("ready")),
@@ -123,14 +133,30 @@ export function overriding(view: ChannelView): boolean {
   return view.boost || view.override?.kind === "hold" || view.override?.kind === "boost";
 }
 
+function thenOf(mode: unknown, targetC: unknown): Then | null {
+  const m = typeof mode === "string" ? known(mode) : null;
+  return isMode(m) ? { mode: m, targetC: numberOf(targetC) } : null;
+}
+
 /**
- * The mode a hold or boost hands back to, when the node says so. Mode reads heat
- * during either (as the receiver's own app shows it), so it can't be the answer:
- * a hold always returns to the schedule; a boost returns to the mode before it,
- * which the node doesn't publish, so it's unknown.
+ * The mode a hold or boost hands back to, only as the node publishes it. Mode reads
+ * heat during either (as the receiver's own app shows it), so it can't be the answer.
  */
 export function afterOverride(view: ChannelView): Mode | null {
-  return view.override?.kind === "hold" ? "auto" : null;
+  return view.override?.then?.mode ?? null;
+}
+
+/** "schedule", "heat 20.5 °C", "on", "off": what ending the hold or boost goes back to, or null when unknown. */
+export function thenWords(view: ChannelView): string | null {
+  const then = view.override?.then;
+  if (!then) return null;
+  switch (then.mode) {
+    case "auto": return "schedule";
+    case "off": return "off";
+    case "heat":
+      if (!view.heating) return "on";
+      return then.targetC !== null ? `heat ${degrees(then.targetC)}` : "heat";
+  }
 }
 
 /** What the boost picker still needs, in words, or null when it is complete. */
@@ -196,8 +222,9 @@ export function statusOf(view: ChannelView, ctx: StatusContext): Status {
   if (o && (o.kind === "hold" || o.kind === "boost")) {
     const target = o.targetC !== null ? ` ${degrees(o.targetC)}` : "";
     const until = o.end ? `until ${ctx.clock(o.end)}` : "until unknown";
-    // What follows only when the node says so (afterOverride): a hold, the schedule; a boost, unknown.
-    return { lead: o.kind === "hold" ? "Hold" : "Boost", rest: `${target} ${until}${o.kind === "hold" ? " · then schedule" : ""}`, warn: false, endable: o.kind };
+    // What follows only as the node publishes it (then_mode); nothing when it doesn't know.
+    const then = thenWords(view);
+    return { lead: o.kind === "hold" ? "Hold" : "Boost", rest: `${target} ${until}${then ? ` · then ${then}` : ""}`, warn: false, endable: o.kind };
   }
   if (view.boost) {
     const target = view.heating && view.targetC !== null ? ` ${degrees(view.targetC)}` : "";

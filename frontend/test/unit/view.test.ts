@@ -93,12 +93,34 @@ describe("statusOf", () => {
 
   it("prefers the node's override sensor, so a hold isn't called a boost", () => {
     const view = readChannel(channel("heating"), states("heating", {
-      mode_control: "heat", target: "18", override: ["hold", { target_c: 18, ends_at: "2026-12-24T11:30:00Z" }],
+      mode_control: "heat", target: "18",
+      override: ["hold", { target_c: 18, ends_at: "2026-12-24T11:30:00Z", then_mode: "auto", then_target_c: null }],
     }));
     const status = statusOf(view, ctx);
     assert.equal(status.lead + status.rest, "Hold 18 °C until 11:30 · then schedule");
     assert.equal(status.endable, "hold");
-    assert.equal(afterOverride(view), "auto", "a hold hands back to the schedule, whatever Mode reads");
+    assert.equal(afterOverride(view), "auto", "the node's then_mode, whatever Mode reads");
+  });
+
+  it("says what follows only as the node publishes it (8.3.0 then_mode, then_target_c)", () => {
+    const heat = (attrs: Record<string, unknown>) => readChannel(channel("heating"), states("heating", {
+      mode_control: "heat", target: "22", boost: "on",
+      override: ["boost", { target_c: 22, ends_at: "2026-12-24T11:30:00Z", ...attrs }],
+    }));
+    const fromHeat = heat({ then_mode: "heat", then_target_c: 20.5 });
+    assert.equal(text(fromHeat), "Boost 22 °C until 11:30 · then heat 20.5 °C");
+    assert.equal(afterOverride(fromHeat), "heat");
+    assert.equal(text(heat({ then_mode: "off", then_target_c: null })), "Boost 22 °C until 11:30 · then off");
+    const unknown = heat({ then_mode: null, then_target_c: null });
+    assert.equal(text(unknown), "Boost 22 °C until 11:30", "a receiver-made hold or an older node: say nothing");
+    assert.equal(afterOverride(unknown), null);
+    assert.equal(text(heat({ then_mode: "emergency_heating" })), "Boost 22 °C until 11:30", "outside the node's modes");
+
+    const water = readChannel(channel("hot_water"), states("hot_water", {
+      mode_control: "heat", boost: "on",
+      override: ["boost", { target_c: null, ends_at: "2026-12-24T11:30:00Z", then_mode: "heat", then_target_c: null }],
+    }));
+    assert.equal(text(water), "Boost until 11:30 · then on", "hot water's heat is On on this card");
   });
 
   it("takes a boost's target and end from the Override sensor when the node publishes one", () => {
