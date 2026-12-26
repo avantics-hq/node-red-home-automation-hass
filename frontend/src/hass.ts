@@ -15,6 +15,8 @@ export interface HomeAssistant {
   readonly language?: string;
   /** Home Assistant's own time zone: the receiver's schedule is kept in local time. */
   readonly config?: { readonly time_zone?: string };
+  /** The device registry, as the frontend holds it; a new card's starting config picks one of the node's devices. */
+  readonly devices?: Readonly<Record<string, { readonly manufacturer?: string | null; readonly model?: string | null }>>;
   callWS<T>(message: { type: string } & Record<string, unknown>): Promise<T>;
   callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
 }

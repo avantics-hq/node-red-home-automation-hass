@@ -4,6 +4,7 @@
 // disagree. What a press does is the dashboard's choice (R14, ./actions.ts).
 
 import { anyConfigured, bindActions, checkActions, type ActionsConfig } from "./actions.ts";
+import { SUMMARY_FORM, type ConfigForm } from "./editor.ts";
 import { clockFormatter, escapeHtml, formatReading } from "./format.ts";
 import { WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "./hass.ts";
 import { svgIcon } from "./icons.ts";
@@ -42,6 +43,10 @@ const CHEVRON = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path 
 export class NrhaSummaryCard extends HTMLElement {
   static getStubConfig(): Partial<SummaryCardConfig> {
     return {};
+  }
+
+  static getConfigForm(): ConfigForm {
+    return SUMMARY_FORM;
   }
 
   readonly #root: ShadowRoot;

@@ -11,6 +11,10 @@ Add each heating channel, hot water channel and theatre from **Settings →
 Devices & services → Add integration → Node-RED Home Automation**. It needs
 the nodes at 8.2.1 or later.
 
+Every card below can be added and configured in the dashboard's visual editor:
+its device pickers list only the Node-RED nodes' own devices, and it refuses
+what the YAML would refuse. The YAML shown is what the editor writes.
+
 ### Heating and hot water: `custom:nrha-channel-card`
 
 ```yaml

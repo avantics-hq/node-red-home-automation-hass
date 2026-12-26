@@ -22,6 +22,13 @@ and `double_tap_action`, handed to Home Assistant with the `hass-action`
 event. A card never navigates or chooses a destination itself and has no
 option of its own for it. See the UX guide, R14.
 
+## Every option is editable in the visual editor
+
+Each card offers all of its options in Home Assistant's visual card editor
+(a static `getConfigForm` from `frontend/src/editor.ts`), with device pickers
+filtered to the node package's own devices and validation by the card's own
+`setConfig`. A new option isn't done until the editor offers it.
+
 ## Checks
 
 `npm run check` (typecheck, lint, unit tests, built-bundle check, browser

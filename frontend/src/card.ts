@@ -4,6 +4,7 @@
 // geometry from dial.ts.
 
 import { CYLINDER_RANGE, TARGET_RANGE, VIEWBOX, arcPath, fractionOf, pointAt, stepWithin, valueAtPoint } from "./dial.ts";
+import { CHANNEL_DEVICES, CHANNEL_FORM, firstDevice, type ConfigForm } from "./editor.ts";
 import { clockFormatter, escapeHtml, formatAge, formatDuration, formatReading, splitTemperature } from "./format.ts";
 import { DOMAIN, WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "./hass.ts";
 import { svgIcon } from "./icons.ts";
@@ -47,8 +48,12 @@ interface Picker {
 }
 
 export class NrhaChannelCard extends HTMLElement {
-  static getStubConfig(): Partial<CardConfig> {
-    return { device_id: "" };
+  static getStubConfig(hass?: HomeAssistant): Partial<CardConfig> {
+    return { device_id: firstDevice(hass, CHANNEL_DEVICES) };
+  }
+
+  static getConfigForm(): ConfigForm {
+    return CHANNEL_FORM;
   }
 
   readonly #root: ShadowRoot;

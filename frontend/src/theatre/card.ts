@@ -2,6 +2,7 @@
 // to docs/ux-guide.html. Presentation and orchestration only: what to show
 // comes from ./view.ts; requests go through the node's own activity select.
 
+import { THEATRE_DEVICES, THEATRE_FORM, firstDevice, type ConfigForm } from "../editor.ts";
 import { clockFormatter, escapeHtml } from "../format.ts";
 import { WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "../hass.ts";
 import { svgIcon } from "../icons.ts";
@@ -31,8 +32,12 @@ interface Pending {
 }
 
 export class NrhaTheatreCard extends HTMLElement {
-  static getStubConfig(): Partial<TheatreCardConfig> {
-    return { device_id: "" };
+  static getStubConfig(hass?: HomeAssistant): Partial<TheatreCardConfig> {
+    return { device_id: firstDevice(hass, THEATRE_DEVICES) };
+  }
+
+  static getConfigForm(): ConfigForm {
+    return THEATRE_FORM;
   }
 
   readonly #root: ShadowRoot;
