@@ -1,18 +1,17 @@
 // nrha-summary-card: a compact, read-only line per heating and hot water channel
-// for an overview dashboard, opening the full channel cards on tap. Built to
-// docs/ux-guide.html; what each line says comes from ./view.ts, the same rules
-// as the channel card, so the two never disagree.
+// for an overview dashboard. Built to docs/ux-guide.html; what each line says
+// comes from ./view.ts, the same rules as the channel card, so the two never
+// disagree. What a press does is the dashboard's choice (R14, ./actions.ts).
 
+import { anyConfigured, bindActions, checkActions, type ActionsConfig } from "./actions.ts";
 import { clockFormatter, escapeHtml, formatReading } from "./format.ts";
 import { WS_CHANNELS, type ChannelInfo, type ChannelsResult, type HomeAssistant } from "./hass.ts";
 import { svgIcon } from "./icons.ts";
 import { BASE_STYLE } from "./styles.ts";
 import { readChannel, readinessOf, statusOf, type ChannelView } from "./view.ts";
 
-export interface SummaryCardConfig {
+export interface SummaryCardConfig extends ActionsConfig {
   readonly type: string;
-  /** Where a tap goes, e.g. /dashboard-home/heating-and-hot-water; without it the card is display only. */
-  readonly navigation_path?: string;
   /** Which channels, in order; by default the first heating and the first hot water channel. */
   readonly device_ids?: readonly string[];
   readonly name?: string;
@@ -21,8 +20,8 @@ export interface SummaryCardConfig {
 
 const STYLE = `${BASE_STYLE}
 .card{min-height:0}
-.card.link{cursor:pointer}
-.card.link:focus-visible{outline:2px solid var(--nrha-focus);outline-offset:-2px}
+.card.actionable{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.card.actionable:focus-visible{outline:2px solid var(--nrha-focus);outline-offset:-2px}
 .chev{width:20px;height:20px;fill:var(--nrha-muted);flex:none;margin-left:auto}
 .rows{list-style:none;margin:0;padding:2px 0;flex:1;display:flex;flex-direction:column;justify-content:center}
 /* Name and reading share the first line; the status sentence gets the whole second line, so a phone keeps its time. */
@@ -42,7 +41,7 @@ const CHEVRON = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path 
 
 export class NrhaSummaryCard extends HTMLElement {
   static getStubConfig(): Partial<SummaryCardConfig> {
-    return { navigation_path: "" };
+    return {};
   }
 
   readonly #root: ShadowRoot;
@@ -59,10 +58,10 @@ export class NrhaSummaryCard extends HTMLElement {
   }
 
   setConfig(config: SummaryCardConfig): void {
-    const path = config.navigation_path;
-    if (path !== undefined && path !== "" && (typeof path !== "string" || !path.startsWith("/"))) {
-      throw new Error("navigation_path: a dashboard path starting with /, e.g. /dashboard-home/heating-and-hot-water");
+    if ("navigation_path" in config) {
+      throw new Error("navigation_path is no longer used: set tap_action: {action: navigate, navigation_path: /dashboard/view}");
     }
+    checkActions(config as unknown as Readonly<Record<string, unknown>>);
     if (config.device_ids !== undefined && (!Array.isArray(config.device_ids) || config.device_ids.length === 0 || config.device_ids.length > 2
       || !config.device_ids.every((id) => typeof id === "string" && id !== ""))) {
       throw new Error("device_ids: one or two heating or hot water devices");
@@ -121,17 +120,11 @@ export class NrhaSummaryCard extends HTMLElement {
     }
   }
 
-  private navigate(): void {
-    const path = this.#config?.navigation_path;
-    if (!path) return;
-    window.history.pushState(null, "", path);
-    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-  }
-
   private build(config: SummaryCardConfig, channels: readonly ChannelInfo[] | null): void {
-    const link = Boolean(config.navigation_path);
+    // With no action configured the card is plain content: no role, no focus stop, no pointer (R14).
+    const actionable = anyConfigured(config);
     const name = escapeHtml(config.name ?? "Heating & hot water");
-    const header = this.showName() ? `<div class="header"><span class="name">${name}</span>${link ? CHEVRON : ""}</div>` : "";
+    const header = this.showName() ? `<div class="header"><span class="name">${name}</span>${config.tap_action?.action === "navigate" ? CHEVRON : ""}</div>` : "";
     const body = channels === null
       ? `<div class="placeholder"></div>`
       : `<ul class="rows">${channels.map((c, i) => `<li class="row" data-index="${i}">
@@ -139,17 +132,9 @@ export class NrhaSummaryCard extends HTMLElement {
   <span class="title">${escapeHtml(c.channel === "heating" ? "Heating" : "Hot water")}</span>
   <span class="reading"><span class="caption"></span><span class="value"></span></span>
   <span class="line"><b></b><span class="rest"></span></span></li>`).join("")}</ul>`;
-    this.#root.innerHTML = `<style>${STYLE}</style><div class="card${link ? " link" : ""}"${link ? ` role="link" tabindex="0"` : ""}>${header}${body}</div>`;
+    this.#root.innerHTML = `<style>${STYLE}</style><div class="card${actionable ? " actionable" : ""}"${actionable ? ` role="button" tabindex="0"` : ""}>${header}${body}</div>`;
     const card = this.#root.querySelector<HTMLElement>(".card");
-    if (card && link) {
-      card.addEventListener("click", () => { this.navigate(); });
-      card.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          this.navigate();
-        }
-      });
-    }
+    if (card && actionable) bindActions(this, card, () => this.#config);
     this.#built = channels !== null;
   }
 
@@ -194,7 +179,7 @@ export class NrhaSummaryCard extends HTMLElement {
       spoken.push(`${title}: ${line.lead}${line.rest}`);
     });
     const card = this.#root.querySelector<HTMLElement>(".card");
-    if (card && config.navigation_path) card.setAttribute("aria-label", `${config.name ?? "Heating & hot water"}. ${spoken.join(". ")}. Open the full controls`);
+    if (card && anyConfigured(config)) card.setAttribute("aria-label", `${config.name ?? "Heating & hot water"}. ${spoken.join(". ")}`);
   }
 
   /** The channel card's status line; hot water adds when it should be ready, when the node estimates it. */

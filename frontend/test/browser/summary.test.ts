@@ -27,11 +27,12 @@ function harness(width: number, rows: number, config: Record<string, unknown>, b
   </style></head><body><div id="host"></div>
   <script type="module">${bundle}
   const channels = [${JSON.stringify(channel("theatre", "Theatre"))}, ${JSON.stringify(channel("hot_water", "Hot water"))}, ${JSON.stringify(channel("heating", "Heating"))}];
-  // Home Assistant's router: pushState to the path, then location-changed. The harness page is about:blank, where a real pushState to a path throws.
-  window.navigations = [];
-  let pushed = null;
-  history.pushState = (_state, _title, url) => { pushed = url; };
-  window.addEventListener("location-changed", () => { window.navigations.push(pushed); pushed = null; });
+  // What Home Assistant receives: each hass-action event's detail. The card must never navigate itself.
+  window.actions = [];
+  window.selfNavigated = 0;
+  window.addEventListener("hass-action", (event) => { window.actions.push(event.detail); });
+  window.addEventListener("location-changed", () => { window.selfNavigated += 1; });
+  history.pushState = () => { window.selfNavigated += 1; };
   window.setStates = (both) => {
     const states = {};
     for (const [kind, map] of Object.entries(both)) for (const [role, value] of Object.entries(map)) {
@@ -139,13 +140,14 @@ const read = (page: Page) => page.evaluate((t) => {
 declare global {
   interface Window {
     setStates(states: unknown): void;
-    navigations: string[];
+    actions: { config: Record<string, unknown>; action: string }[];
+    selfNavigated: number;
   }
 }
 
 for (const width of [320, 600]) {
   describe(`summary at ${width} px`, () => {
-    for (const [rows, config] of [[3, { navigation_path: "/dashboard-home/heating-and-hot-water" }], [2, { navigation_path: "/x", show_name: false }]] as const) {
+    for (const [rows, config] of [[3, { tap_action: { action: "navigate", navigation_path: "/dashboard-home/heating-and-hot-water" } }], [2, { show_name: false }]] as const) {
       it(`says what the channel card says in every state, in a fixed ${rows}-row card with nothing spilling or empty (R1, R5, R6)`, async () => {
         const page = await open(width, rows, config);
         const baseline = await read(page);
@@ -181,32 +183,71 @@ describe("summary card", () => {
     await page.close();
   });
 
-  it("opens the full controls on a tap or Enter, and is display only without a path", async () => {
-    const page = await open(390, 3, { navigation_path: "/dashboard-home/heating-and-hot-water" });
-    await page.evaluate((t) => { document.querySelector(t)!.shadowRoot!.querySelector<HTMLElement>(".card")!.click(); }, TAG);
+  // Real time on purpose: hold (500 ms) and double tap (250 ms) are timing gestures, and these
+  // checks press a real pointer in Chromium, where the card's timers run on the page's own clock.
+  /** Press the card with a real pointer for `ms`, at its centre. */
+  const press = async (page: Page, ms: number): Promise<void> => {
+    const box = await page.evaluate((t) => { const r = document.querySelector(t)!.shadowRoot!.querySelector(".card")!.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, TAG);
+    await page.mouse.move(box.x, box.y);
+    await page.mouse.down();
+    await new Promise((r) => setTimeout(r, ms));
+    await page.mouse.up();
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 400));
+
+  it("hands each configured press to Home Assistant as hass-action, and never navigates itself (R14)", async () => {
+    const tap = { action: "navigate", navigation_path: "/dashboard-home/heating-and-hot-water" };
+    const hold = { action: "more-info" };
+    const page = await open(390, 3, { tap_action: tap, hold_action: hold });
+    await press(page, 50);
+    await settle();
+    await press(page, 700);
+    await settle();
     await page.evaluate((t) => { document.querySelector(t)!.shadowRoot!.querySelector<HTMLElement>(".card")!.focus(); }, TAG);
     await page.keyboard.press("Enter");
-    assert.deepEqual(await page.evaluate(() => window.navigations), ["/dashboard-home/heating-and-hot-water", "/dashboard-home/heating-and-hot-water"]);
+    const config = { tap_action: tap, hold_action: hold };
+    assert.deepEqual(await page.evaluate(() => window.actions), [{ config, action: "tap" }, { config, action: "hold" }, { config, action: "tap" }]);
+    assert.equal(await page.evaluate(() => window.selfNavigated), 0);
     const label = await page.evaluate((t) => document.querySelector(t)!.shadowRoot!.querySelector(".card")!.getAttribute("aria-label"), TAG);
-    assert.match(label ?? "", /^Heating & hot water\. Heating: Off by schedule · next \d\d:\d\d\. Hot water: Schedule\. Open the full controls$/);
+    assert.match(label ?? "", /^Heating & hot water\. Heating: Off by schedule · next \d\d:\d\d\. Hot water: Schedule$/);
     await page.close();
-
-    const plain = await open(390, 3, {});
-    await plain.evaluate((t) => { document.querySelector(t)!.shadowRoot!.querySelector<HTMLElement>(".card")!.click(); }, TAG);
-    assert.deepEqual(await plain.evaluate(() => window.navigations), []);
-    assert.equal(await plain.evaluate((t) => document.querySelector(t)!.shadowRoot!.querySelector(".card")!.getAttribute("role"), TAG), null);
-    await plain.close();
   });
 
-  it("refuses a path that isn't a dashboard path, and device ids that aren't one or two", async () => {
+  it("tells a double tap from two taps only when a double tap action is configured", async () => {
+    const page = await open(390, 3, { tap_action: { action: "navigate", navigation_path: "/a" }, double_tap_action: { action: "navigate", navigation_path: "/b" } });
+    await press(page, 30);
+    await new Promise((r) => setTimeout(r, 80));
+    await press(page, 30);
+    await settle();
+    await press(page, 30);
+    await settle();
+    assert.deepEqual(await page.evaluate(() => window.actions.map((a) => a.action)), ["double_tap", "tap"]);
+    await page.close();
+  });
+
+  it("does nothing for a press with no action, or action none: no role, no focus stop, no event (R14)", async () => {
+    for (const config of [{}, { tap_action: { action: "none" } }]) {
+      const page = await open(390, 3, config);
+      await press(page, 50);
+      await press(page, 700);
+      await settle();
+      assert.deepEqual(await page.evaluate(() => window.actions), [], JSON.stringify(config));
+      assert.deepEqual(await page.evaluate((t) => { const c = document.querySelector(t)!.shadowRoot!.querySelector(".card")!; return [c.getAttribute("role"), c.getAttribute("tabindex")]; }, TAG), [null, null]);
+      await page.close();
+    }
+  });
+
+  it("refuses its old navigation_path, malformed actions, and device ids that aren't one or two", async () => {
     const page = await open(390, 3, {});
-    const refused = await page.evaluate((t) => [{ navigation_path: "dashboard-home" }, { device_ids: [] }, { device_ids: ["a", "b", "c"] }].map((extra) => {
+    const refused = await page.evaluate((t) => [{ navigation_path: "/x" }, { tap_action: "navigate" }, { hold_action: {} }, { device_ids: [] }, { device_ids: ["a", "b", "c"] }].map((extra) => {
       const card = document.createElement(t) as HTMLElement & { setConfig(config: object): void };
       try { card.setConfig({ type: `custom:${t}`, ...extra }); return "accepted"; } catch (error) { return (error as Error).message; }
     }), TAG);
-    assert.match(refused[0]!, /navigation_path/);
-    assert.match(refused[1]!, /device_ids/);
-    assert.match(refused[2]!, /device_ids/);
+    assert.match(refused[0]!, /navigation_path is no longer used: set tap_action/);
+    assert.match(refused[1]!, /^tap_action:/);
+    assert.match(refused[2]!, /^hold_action:/);
+    assert.match(refused[3]!, /device_ids/);
+    assert.match(refused[4]!, /device_ids/);
     await page.close();
   });
 });
